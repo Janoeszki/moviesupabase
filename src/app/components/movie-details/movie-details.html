@@ -1,11 +1,6 @@
 @if (omdb.detailsId()) {
   <div class="overlay" (click)="omdb.closeDetails()">
-    <div
-      class="panel"
-      role="dialog"
-      aria-modal="true"
-      (click)="$event.stopPropagation()"
-    >
+    <div class="panel" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
       <button class="close" type="button" (click)="omdb.closeDetails()" aria-label="Close">
         ✕
       </button>
@@ -34,8 +29,7 @@
             <div class="heading">
               <h2>{{ movie.Title }}</h2>
               <p class="subline">
-                {{ movie.Year }} · {{ movie.Rated }} ·
-                {{ movie.Runtime }} · {{ movie.Type }}
+                {{ movie.Year }} · {{ movie.Rated }} · {{ movie.Runtime }} · {{ movie.Type }}
               </p>
             </div>
 
@@ -79,14 +73,28 @@
               }
             </div>
 
-            <a
-              class="imdb-link"
-              [href]="'https://www.imdb.com/title/' + movie.imdbID"
-              target="_blank"
-              rel="noopener"
-            >
-              Open on IMDb ↗
-            </a>
+            <div class="actions">
+              <button class="fav-button" type="button" (click)="toggleFavorite(movie)">
+                @if (favorites.isFavorite(movie.imdbID)) {
+                  ❤️ In your Favie Zone
+                } @else {
+                  🤍 Add to Favie Zone
+                }
+              </button>
+
+              <a
+                class="imdb-link"
+                [href]="'https://www.imdb.com/title/' + movie.imdbID"
+                target="_blank"
+                rel="noopener"
+              >
+                Open on IMDb ↗
+              </a>
+            </div>
+
+            @if (favorites.error()) {
+              <p class="fav-error">{{ favorites.error() }}</p>
+            }
           </div>
         </div>
       } @else {
