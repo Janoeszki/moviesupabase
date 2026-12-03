@@ -1,10 +1,23 @@
 <header class="site-header">
-  <a class="brand" href="/">
+  <a class="brand" routerLink="/">
     <span class="brand-mark">▶</span>
     <span class="brand-name">Cine<span class="brand-accent">Search</span></span>
   </a>
 
-  <span class="brand-tag">Movie database</span>
+  <nav class="nav">
+    <a routerLink="/" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">
+      Search
+    </a>
+    <a routerLink="/favies" routerLinkActive="active">❤️ Favie Zone</a>
+
+    <!-- The header changes as soon as the "user" signal changes. -->
+    @if (supabase.isLoggedIn()) {
+      <span class="user">Hi, {{ supabase.userName() }}</span>
+      <button type="button" class="nav-button" (click)="logout()">Log out</button>
+    } @else {
+      <a routerLink="/login" class="nav-button">Log in</a>
+    }
+  </nav>
 </header>
 
 <main class="page">
