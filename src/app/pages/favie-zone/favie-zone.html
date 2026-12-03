@@ -1,0 +1,41 @@
+<section class="intro">
+  <p class="eyebrow">🔒 Favie Zone</p>
+  <h1>{{ supabase.userName() || 'Your' }}'s favourite films</h1>
+  <p class="lead">Only you can see this list — Row Level Security keeps it private.</p>
+</section>
+
+@if (favorites.error()) {
+  <p class="error">{{ favorites.error() }}</p>
+}
+
+@if (favorites.loading() && favorites.favorites().length === 0) {
+  <p class="hint">Loading your favourites…</p>
+} @else if (favorites.favorites().length === 0) {
+  <div class="empty">
+    <p class="emoji">🤍</p>
+    <h2>No favourites yet</h2>
+    <p class="hint">Open a movie and press “Add to Favie Zone”.</p>
+    <a routerLink="/" class="button">Search movies</a>
+  </div>
+} @else {
+  <div class="grid">
+    @for (fav of favorites.favorites(); track fav.id) {
+      <article class="card">
+        @if (fav.poster && fav.poster !== 'N/A') {
+          <img [src]="fav.poster" [alt]="fav.title + ' poster'" loading="lazy" />
+        } @else {
+          <div class="poster-fallback">🎬</div>
+        }
+
+        <div class="info">
+          <h3>{{ fav.title }}</h3>
+          <p>{{ fav.year }}</p>
+        </div>
+
+        <button type="button" class="remove" (click)="favorites.remove(fav.imdb_id)">
+          Remove
+        </button>
+      </article>
+    }
+  </div>
+}
