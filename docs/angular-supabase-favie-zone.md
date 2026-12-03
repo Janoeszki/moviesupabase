@@ -491,7 +491,7 @@ Wat de SDK je bespaart:
 
 ## 9. Handleiding: alles manueel opzetten
 
-1. **Account & project**
+1. **Account & project** (details in [9.1 A](#a-een-nieuw-project-aanmaken))
    Ga naar <https://supabase.com> → *New project*. Kies een naam, een sterk databasewachtwoord
    en een regio dicht bij je gebruikers (bv. *Central EU (Frankfurt)*). Wacht tot het project klaar is.
 2. **Schema aanmaken**
@@ -500,9 +500,8 @@ Wat de SDK je bespaart:
 3. **Controleren**
    *Table Editor*: zie je `profiles` en `favorites` met een 🔒 (RLS aan)?
    *Database → Advisors*: staan er geen waarschuwingen meer?
-4. **Sleutels kopiëren**
-   *Project Settings → API Keys*: kopieer de **Project URL** en de **publishable key**
-   naar `src/environments/environment.ts`.
+4. **Sleutels kopiëren** (details in [9.1 B–D](#b-de-twee-waarden-die-angular-nodig-heeft))
+   Kopieer de **Project URL** en de **publishable key** naar `src/environments/environment.ts`.
 5. **E-mailbevestiging uitzetten (sterk aangeraden voor de les)** 📬
    *Authentication → Sign In / Providers → Email* → **Confirm email: OFF** → *Save*.
    Dan ben je na registratie meteen ingelogd, en vermijd je de mail-limiet en bounces.
@@ -518,6 +517,102 @@ Wat de SDK je bespaart:
    - Registreer → je komt in de Favie Zone. In *Table Editor → profiles* staat je naam (trigger ✅).
    - Open een film → ❤️ → in *favorites* staat een rij (insert ✅).
    - Log in als een tweede gebruiker → je ziet de film van de eerste **niet** (RLS ✅).
+
+### 9.1 In detail: project aanmaken en de sleutels koppelen
+
+Stap 1 en 4 hierboven zijn de plekken waar beginners het vaakst vastlopen. Hier stap voor stap.
+
+> ℹ️ Het Supabase-dashboard verandert af en toe van uitzicht. Vind je een knop niet meteen,
+> zoek dan naar de vetgedrukte woorden.
+
+#### A. Een nieuw project aanmaken
+
+1. Ga naar <https://supabase.com/dashboard> en log in (bv. met je GitHub-account).
+2. Klik **New project**. Bij je eerste keer maak je eerst een **organization** aan
+   (gewoon een map voor je projecten; kies het gratis plan).
+3. Vul het formulier in:
+
+   | Veld | Wat vul je in? | Waarom |
+   |---|---|---|
+   | **Project name** | `cinesearch-favie-zone` | Alleen voor jezelf, mag alles zijn |
+   | **Database password** | Klik **Generate a password** en bewaar het in je wachtwoordmanager | Nodig voor rechtstreekse databaseverbindingen; de Angular-app gebruikt het **niet** |
+   | **Region** | **Central EU (Frankfurt)** | Hoe dichter bij je gebruikers, hoe sneller. Later wijzigen kan niet. |
+
+4. Klik **Create new project** en wacht 1 à 2 minuten tot het project klaar is.
+
+#### B. De twee waarden die Angular nodig heeft
+
+Angular heeft maar **twee** dingen nodig: *waar* je project staat (de URL) en *wie* je bent (de publishable key).
+
+1. **Project URL** — klik bovenaan op **Connect**, of ga naar **Project Settings → Data API**.
+   Ziet eruit als: `https://abcdefghijklmnop.supabase.co`
+   Het stuk `abcdefghijklmnop` is je **project ref** (die heb je ook nodig voor MCP en de CLI).
+2. **Publishable key** — ga naar **Project Settings → API Keys** en kopieer de key die begint met
+   `sb_publishable_...`.
+
+Op die pagina zie je **meerdere** sleutels. Welke neem je?
+
+| Sleutel | Ziet eruit als | In Angular? |
+|---|---|---|
+| **Publishable key** | `sb_publishable_...` | ✅ **Deze.** Mag publiek zijn, RLS beschermt de data. |
+| Legacy `anon` key | lange JWT `eyJhbGci...` | ⚠️ Werkt ook (oudere tutorials gebruiken hem), maar kies de publishable key: die kan je los vervangen als hij uitlekt. |
+| **Secret key** / legacy `service_role` | `sb_secret_...` / `eyJ...` | ❌ **Nooit!** Deze negeert RLS: wie hem heeft, kan alle data lezen en wissen. Alleen voor servers. |
+
+#### C. `environment.ts` invullen
+
+**Voor:**
+
+```ts
+export const environment = {
+  supabaseUrl: 'https://YOUR-PROJECT-REF.supabase.co',
+  supabaseKey: 'sb_publishable_YOUR_KEY',
+};
+```
+
+**Na** (met jouw eigen waarden):
+
+```ts
+export const environment = {
+  supabaseUrl: 'https://abcdefghijklmnop.supabase.co',
+  supabaseKey: 'sb_publishable_AbC123...',
+};
+```
+
+Let op:
+- de URL begint met `https://` en eindigt op `.supabase.co`, **zonder** `/` of `/rest/v1` erachter;
+- plak de key volledig, zonder spaties of aanhalingstekens extra;
+- `SupabaseService` leest deze twee waarden in `createClient(environment.supabaseUrl, environment.supabaseKey)`.
+  Meer is er niet nodig.
+
+#### D. Herstarten en controleren of het werkt
+
+1. Stop `ng serve` (Ctrl+C) en start opnieuw met `npm start`. Meestal herlaadt Angular vanzelf,
+   maar na het wijzigen van configuratie is een herstart de veiligste keuze.
+2. Open de app en de **DevTools → Network**-tab, filter op `supabase`.
+3. Registreer of log in. Je ziet een request naar `https://<ref>.supabase.co/auth/v1/...`.
+
+| Wat je ziet | Betekenis |
+|---|---|
+| Status **200** | ✅ Verbonden! |
+| `Invalid API key` / status 401 | Key verkeerd gekopieerd, of je gebruikte de key van een ander project |
+| `Failed to fetch` / `ERR_NAME_NOT_RESOLVED` | URL fout (tikfout in de ref, of `http` i.p.v. `https`) |
+| Request blijft hangen / time-out | Project gepauzeerd → **Restore** in het dashboard |
+| Request gaat naar `YOUR-PROJECT-REF` | Je bent vergeten `environment.ts` op te slaan |
+
+> 💡 **Mag dit in git?** De URL en de publishable key: ja, ze zijn sowieso zichtbaar in de browser.
+> Het databasewachtwoord en de secret key: **nooit**.
+
+#### E. Hetzelfde, maar met een agent
+
+Wat je hierboven met de hand deed, doet een agent via de Supabase MCP-server met drie tools:
+
+```text
+create_project(name: "cinesearch-favie-zone", region: "eu-central-1")
+get_project_url(project_id)        → https://<ref>.supabase.co
+get_publishable_keys(project_id)   → sb_publishable_...  (en de legacy anon key)
+```
+
+Daarna past de agent `environment.ts` aan, net zoals jij in stap C. Zie hoofdstuk 10.
 
 ---
 

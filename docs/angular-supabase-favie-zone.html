@@ -150,6 +150,7 @@
   <a href="#sdk">8. Onder de motorkap</a>
   <a href="#proscons">9. Use cases & afweging</a>
   <a href="#manueel">10. Manueel opzetten</a>
+  <a href="#sleutels">10b. Project & sleutels</a>
   <a href="#agent">11. Agent & MCP</a>
   <a href="#fouten">12. Veelgemaakte fouten</a>
   <a href="#quiz">13. Test jezelf</a>
@@ -598,10 +599,10 @@ Authorization: Bearer eyJ...     <span class="cm">← de JWT: daaruit haalt Post
   <h2>Handleiding: alles manueel opzetten</h2>
   <ol class="steps-list">
     <li><b>Project aanmaken</b>: <a href="https://supabase.com" target="_blank" rel="noopener">supabase.com</a> → <i>New project</i>.
-      Kies een naam, een sterk databasewachtwoord en een regio dicht bij je gebruikers (bv. <i>Central EU (Frankfurt)</i>).</li>
+      Kies een naam, een sterk databasewachtwoord en een regio dicht bij je gebruikers (bv. <i>Central EU (Frankfurt)</i>). <a href="#sleutels">Details →</a></li>
     <li><b>Schema</b>: <i>SQL Editor</i> → <i>New query</i> → plak <code>001_favie_zone.sql</code> → <i>Run</i>. Daarna <code>002_lock_trigger_function.sql</code>.</li>
     <li><b>Controleren</b>: <i>Table Editor</i> toont <code>profiles</code> en <code>favorites</code> met 🔒. <i>Database → Advisors</i> is leeg.</li>
-    <li><b>Sleutels</b>: <i>Project Settings → API Keys</i> → <b>Project URL</b> + <b>publishable key</b> in <code>environment.ts</code>.</li>
+    <li><b>Sleutels</b>: <i>Project Settings → API Keys</i> → <b>Project URL</b> + <b>publishable key</b> in <code>environment.ts</code>. <a href="#sleutels">Details →</a></li>
     <li><b>📬 Confirm email uitzetten (voor de les)</b>: <i>Authentication → Sign In / Providers → Email → Confirm email: OFF → Save</i>.
       Dan ben je na registratie meteen ingelogd. Dit kan (nog) niet via de MCP-server: één klik in het dashboard. In productie weer <b>aan</b>.</li>
     <li><b>Starten</b>: <code>npm install</code> en <code>npm start</code> → <code>http://localhost:4200</code>.</li>
@@ -613,6 +614,95 @@ Authorization: Bearer eyJ...     <span class="cm">← de JWT: daaruit haalt Post
         <li>Tweede gebruiker ziet die film <b>niet</b> (RLS ✅)</li>
       </ul></li>
   </ol>
+</section>
+
+<!-- ============ 10b. PROJECT & SLEUTELS IN DETAIL ============ -->
+<section id="sleutels">
+  <p class="eyebrow">Hoofdstuk 10b</p>
+  <h2>In detail: project aanmaken en sleutels koppelen</h2>
+  <p>Hier lopen beginners het vaakst vast. Stap voor stap.</p>
+  <div class="note">ℹ️ Het dashboard verandert af en toe van uitzicht. Vind je een knop niet, zoek dan naar de vetgedrukte woorden.</div>
+
+  <h3>A. Een nieuw project aanmaken</h3>
+  <ol class="steps-list">
+    <li>Ga naar <a href="https://supabase.com/dashboard" target="_blank" rel="noopener">supabase.com/dashboard</a> en log in (bv. met GitHub).</li>
+    <li>Klik <b>New project</b>. De eerste keer maak je eerst een <b>organization</b> aan (een map voor je projecten, gratis plan).</li>
+    <li>Vul het formulier in:
+      <table>
+        <tr><th>Veld</th><th>Wat?</th><th>Waarom</th></tr>
+        <tr><td><b>Project name</b></td><td><code>cinesearch-favie-zone</code></td><td>Alleen voor jezelf</td></tr>
+        <tr><td><b>Database password</b></td><td><b>Generate a password</b> → bewaar in je wachtwoordmanager</td><td>Voor rechtstreekse DB-verbindingen. Angular gebruikt het <b>niet</b>.</td></tr>
+        <tr><td><b>Region</b></td><td><b>Central EU (Frankfurt)</b></td><td>Dicht bij je gebruikers = sneller. Later wijzigen kan niet.</td></tr>
+      </table></li>
+    <li>Klik <b>Create new project</b> en wacht 1 à 2 minuten.</li>
+  </ol>
+
+  <h3>B. De twee waarden die Angular nodig heeft</h3>
+  <div class="grid2">
+    <div class="card"><b>🌍 Project URL</b> (<i>waar</i> staat je project)<br />
+      <span style="color:var(--muted)">Bovenaan <b>Connect</b>, of <b>Project Settings → Data API</b>.</span>
+      <pre style="margin:10px 0 0"><code>https://<span class="str">abcdefghijklmnop</span>.supabase.co</code></pre>
+      <small style="color:var(--muted)">Het groene stuk is je <b>project ref</b> (ook nodig voor MCP en de CLI).</small></div>
+    <div class="card"><b>🔑 Publishable key</b> (<i>wie</i> ben je)<br />
+      <span style="color:var(--muted)"><b>Project Settings → API Keys</b> → de key die begint met:</span>
+      <pre style="margin:10px 0 0"><code>sb_publishable_...</code></pre></div>
+  </div>
+
+  <p><b>Welke sleutel neem je?</b> Op die pagina staan er meerdere. Klik er een aan:</p>
+  <div class="row" id="keyPick">
+    <button class="btn" data-k="pub">sb_publishable_…</button>
+    <button class="btn" data-k="anon">eyJhbGci… (legacy anon)</button>
+    <button class="btn" data-k="secret">sb_secret_… / service_role</button>
+  </div>
+  <div class="sim-out" id="keyOut">👆 Kies een sleutel.</div>
+
+  <h3>C. <code>environment.ts</code> invullen</h3>
+  <div class="grid2">
+    <div><small style="color:var(--muted)">Voor</small>
+<pre><code><span class="kw">export const</span> environment = {
+  supabaseUrl: <span class="str">'https://YOUR-PROJECT-REF.supabase.co'</span>,
+  supabaseKey: <span class="str">'sb_publishable_YOUR_KEY'</span>,
+};</code></pre></div>
+    <div><small style="color:var(--muted)">Na (jouw eigen waarden)</small>
+<pre><code><span class="kw">export const</span> environment = {
+  supabaseUrl: <span class="str">'https://abcdefghijklmnop.supabase.co'</span>,
+  supabaseKey: <span class="str">'sb_publishable_AbC123...'</span>,
+};</code></pre></div>
+  </div>
+
+  <div class="card">
+    <b>🧪 Checker</b>: plak je waarden en controleer het formaat.
+    <small style="color:var(--muted)">(Alles blijft in je browser; er wordt niets verstuurd.)</small>
+    <div style="display:grid;gap:10px;margin-top:12px">
+      <input id="chkUrl" placeholder="https://....supabase.co" style="padding:10px 14px;border-radius:12px;border:1px solid var(--border);background:var(--bg);color:var(--text);font:inherit" />
+      <input id="chkKey" placeholder="sb_publishable_..." style="padding:10px 14px;border-radius:12px;border:1px solid var(--border);background:var(--bg);color:var(--text);font:inherit" />
+      <div><button class="btn primary" id="chkGo">Controleer</button></div>
+    </div>
+    <div class="sim-out" id="chkOut">Nog niets gecontroleerd.</div>
+  </div>
+
+  <h3>D. Herstarten en controleren</h3>
+  <ol>
+    <li>Stop <code>ng serve</code> (Ctrl+C) en start opnieuw met <code>npm start</code>. Na een configuratiewijziging is een herstart het veiligst.</li>
+    <li>Open <b>DevTools → Network</b> en filter op <code>supabase</code>.</li>
+    <li>Registreer of log in: je ziet een request naar <code>https://&lt;ref&gt;.supabase.co/auth/v1/…</code>.</li>
+  </ol>
+  <table>
+    <tr><th>Wat je ziet</th><th>Betekenis</th></tr>
+    <tr><td>Status <b>200</b></td><td>✅ Verbonden!</td></tr>
+    <tr><td><code>Invalid API key</code> / 401</td><td>Key verkeerd gekopieerd of van een ander project</td></tr>
+    <tr><td><code>Failed to fetch</code> / <code>ERR_NAME_NOT_RESOLVED</code></td><td>URL fout (tikfout in de ref, <code>http</code> i.p.v. <code>https</code>)</td></tr>
+    <tr><td>Hangt / time-out</td><td>Project gepauzeerd → <b>Restore</b> in het dashboard</td></tr>
+    <tr><td>Request naar <code>YOUR-PROJECT-REF</code></td><td><code>environment.ts</code> niet opgeslagen</td></tr>
+  </table>
+  <div class="note">💡 <b>Mag dit in git?</b> URL en publishable key: ja, ze zijn toch zichtbaar in de browser.
+    Databasewachtwoord en secret key: <b>nooit</b>.</div>
+
+  <h3>E. Hetzelfde, maar met een agent</h3>
+<pre><code>create_project(name: <span class="str">"cinesearch-favie-zone"</span>, region: <span class="str">"eu-central-1"</span>)
+get_project_url(project_id)        <span class="cm">→ https://&lt;ref&gt;.supabase.co</span>
+get_publishable_keys(project_id)   <span class="cm">→ sb_publishable_...  (+ legacy anon key)</span></code></pre>
+  <p>Daarna past de agent <code>environment.ts</code> aan, net zoals jij in stap C. Zie hoofdstuk 11.</p>
 </section>
 
 <!-- ============ 11. AGENT ============ -->
@@ -900,6 +990,40 @@ $('#gGo').onclick = () => {
     else html = `<span class="pill r">🐞 /login</span> Bug! Op het moment van de check was <code>user</code> nog <code>null</code> (sessie nog niet ingelezen). Je ingelogde gebruiker wordt weggestuurd.`;
     $('#gOut').innerHTML = html;
   }, labels.length * 450);
+};
+
+// ---------- Ch10b: which key? ----------
+const keyInfo = {
+  pub: '<span class="pill g">✅ Deze!</span> De publishable key mag publiek in de frontend staan. RLS beschermt de data, en je kan hem los vervangen als hij uitlekt.',
+  anon: '<span class="pill y">⚠️ Werkt ook</span> Oudere tutorials gebruiken deze JWT. Kies liever de publishable key: die is makkelijker te vervangen.',
+  secret: '<span class="pill r">❌ Nooit in Angular!</span> Deze sleutel negeert RLS volledig: wie hem heeft, kan alle data lezen en wissen. Alleen voor servers.',
+};
+const keyBtns = $$('#keyPick button');
+keyBtns.forEach((b) => b.onclick = () => {
+  keyBtns.forEach((x) => x.classList.toggle('on', x === b));
+  $('#keyOut').innerHTML = keyInfo[b.dataset.k];
+});
+
+// ---------- Ch10b: environment.ts format checker (local only) ----------
+$('#chkGo').onclick = () => {
+  const url = $('#chkUrl').value.trim(), key = $('#chkKey').value.trim();
+  const msgs = [];
+  if (!url) msgs.push('❌ Geen URL ingevuld.');
+  else if (url.includes('YOUR-PROJECT-REF')) msgs.push('❌ URL is nog de placeholder.');
+  else if (!url.startsWith('https://')) msgs.push('❌ URL moet met <code>https://</code> beginnen.');
+  else if (!/^https:\/\/[a-z0-9]{20}\.supabase\.co$/.test(url)) msgs.push(url.endsWith('/') || url.includes('/rest') ? '❌ Laat alles na <code>.supabase.co</code> weg (geen <code>/</code> of <code>/rest/v1</code>).' : '⚠️ Formaat ongewoon: verwacht <code>https://&lt;20 tekens&gt;.supabase.co</code>.');
+  else msgs.push('✅ URL ziet er goed uit. Project ref: <code>' + url.slice(8, 28) + '</code>');
+  if (!key) msgs.push('❌ Geen key ingevuld.');
+  else if (key.startsWith('sb_secret_')) msgs.push('🚨 Dit is een <b>secret key</b>! Nooit in de frontend. Vervang hem meteen in het dashboard als hij ergens gedeeld is.');
+  else if (key.includes('YOUR_KEY')) msgs.push('❌ Key is nog de placeholder.');
+  else if (key.startsWith('sb_publishable_')) msgs.push('✅ Publishable key: perfect.');
+  else if (key.startsWith('eyJ')) {
+    let role = '';
+    try { role = JSON.parse(atob(key.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).role; } catch {}
+    msgs.push(role === 'service_role' ? '🚨 Dit is de legacy <b>service_role</b> key! Nooit in de frontend.' : '⚠️ Legacy anon key: werkt, maar de publishable key is beter.');
+  } else msgs.push('❌ Onbekend formaat: verwacht <code>sb_publishable_...</code>.');
+  if (/\s/.test(key)) msgs.push('❌ Er staat een spatie of enter in je key.');
+  $('#chkOut').innerHTML = msgs.join('<br>');
 };
 
 // ---------- Ch11: agent replay ----------
