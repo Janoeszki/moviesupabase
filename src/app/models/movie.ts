@@ -49,3 +49,15 @@ export interface SearchResponse {
   Response: 'True' | 'False';
   Error?: string;
 }
+
+// One row of the "favorites" table in Supabase.
+// Database columns use snake_case (imdb_id), so this interface does too.
+export interface Favorite {
+  id: number;
+  user_id: string;
+  imdb_id: string;
+  title: string;
+  year: string;
+  poster: string;
+  created_at: string;
+}
