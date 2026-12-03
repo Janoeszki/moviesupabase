@@ -1,0 +1,88 @@
+<section class="toolbar">
+  <div class="field">
+    <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true">
+      <path
+        d="M21 21l-4.35-4.35M17 11a6 6 0 1 1-12 0 6 6 0 0 1 12 0Z"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+      />
+    </svg>
+
+    <input
+      type="search"
+      [value]="term()"
+      (input)="onInput($event)"
+      placeholder="Search movies, series, episodes…"
+      autocomplete="off"
+      spellcheck="false"
+      aria-label="Search movies"
+    />
+
+    @if (term()) {
+      <button class="clear" type="button" (click)="clear()" aria-label="Clear search">✕</button>
+    }
+  </div>
+
+  <div class="filters">
+    @for (filter of filters; track filter.value) {
+      <button
+        type="button"
+        class="filter"
+        [class.active]="type() === filter.value"
+        (click)="setType(filter.value)"
+      >
+        {{ filter.label }}
+      </button>
+    }
+  </div>
+</section>
+
+@if (omdb.loading()) {
+  <div class="grid" aria-label="Loading results">
+    @for (item of skeletons; track item) {
+      <div class="skeleton">
+        <div class="skeleton-poster"></div>
+        <div class="skeleton-line wide"></div>
+        <div class="skeleton-line short"></div>
+      </div>
+    }
+  </div>
+} @else if (omdb.error()) {
+  <div class="state">
+    <p class="emoji">🍿</p>
+    <h2>No matches found</h2>
+    <p class="hint">{{ omdb.error() }}</p>
+    <p class="hint">Try another title, or switch the filter above.</p>
+  </div>
+} @else if (!omdb.query()) {
+  <div class="state">
+    <p class="emoji">🎬</p>
+    <h2>What do you feel like watching?</h2>
+    <p class="hint">Start typing above to search the Open Movie Database.</p>
+  </div>
+} @else {
+  <header class="results-head">
+    <h2>
+      Results for <span class="query">“{{ omdb.query() }}”</span>
+    </h2>
+    <span class="count">{{ omdb.totalResults() }} titles</span>
+  </header>
+
+  <div class="grid">
+    @for (movie of omdb.results(); track movie.imdbID) {
+      <app-movie-card [movie]="movie" (selected)="omdb.openDetails($event)" />
+    }
+  </div>
+
+  @if (canLoadMore()) {
+    <div class="more">
+      <button type="button" (click)="omdb.loadMore()" [disabled]="omdb.loadingMore()">
+        {{ omdb.loadingMore() ? 'Loading…' : 'Load more' }}
+      </button>
+    </div>
+  }
+}
+
+<app-movie-details />

@@ -1,0 +1,24 @@
+<article class="card" (click)="select()" (keydown.enter)="select()" tabindex="0">
+  <div class="poster">
+    @if (movie().Poster !== 'N/A' && !imageFailed()) {
+      <img
+        [src]="movie().Poster"
+        [alt]="movie().Title + ' poster'"
+        loading="lazy"
+        (error)="imageFailed.set(true)"
+      />
+    } @else {
+      <div class="poster-fallback">
+        <span>🎬</span>
+      </div>
+    }
+
+    <span class="type-badge">{{ movie().Type }}</span>
+    <div class="hover-hint">View details</div>
+  </div>
+
+  <div class="info">
+    <h3 class="title">{{ movie().Title }}</h3>
+    <p class="meta">{{ movie().Year }}</p>
+  </div>
+</article>

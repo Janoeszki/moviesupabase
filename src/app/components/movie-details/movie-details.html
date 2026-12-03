@@ -1,0 +1,99 @@
+@if (omdb.detailsId()) {
+  <div class="overlay" (click)="omdb.closeDetails()">
+    <div
+      class="panel"
+      role="dialog"
+      aria-modal="true"
+      (click)="$event.stopPropagation()"
+    >
+      <button class="close" type="button" (click)="omdb.closeDetails()" aria-label="Close">
+        ✕
+      </button>
+
+      @if (omdb.detailsLoading()) {
+        <div class="loading-state">
+          <div class="spinner"></div>
+          <p>Loading details…</p>
+        </div>
+      } @else if (omdb.details(); as movie) {
+        <div class="content">
+          <div class="poster-column">
+            @if (movie.Poster !== 'N/A') {
+              <img [src]="movie.Poster" [alt]="movie.Title + ' poster'" />
+            } @else {
+              <div class="poster-fallback">🎬</div>
+            }
+
+            <div class="score">
+              <span class="score-value">{{ movie.imdbRating }}</span>
+              <span class="score-label">IMDb</span>
+            </div>
+          </div>
+
+          <div class="info-column">
+            <div class="heading">
+              <h2>{{ movie.Title }}</h2>
+              <p class="subline">
+                {{ movie.Year }} · {{ movie.Rated }} ·
+                {{ movie.Runtime }} · {{ movie.Type }}
+              </p>
+            </div>
+
+            @if (genres().length > 0) {
+              <div class="chips">
+                @for (genre of genres(); track genre) {
+                  <span class="chip">{{ genre }}</span>
+                }
+              </div>
+            }
+
+            <p class="plot">{{ movie.Plot }}</p>
+
+            <dl class="facts">
+              <div>
+                <dt>Director</dt>
+                <dd>{{ movie.Director }}</dd>
+              </div>
+              <div>
+                <dt>Actors</dt>
+                <dd>{{ movie.Actors }}</dd>
+              </div>
+              <div>
+                <dt>Released</dt>
+                <dd>{{ movie.Released }}</dd>
+              </div>
+              @if (movie.totalSeasons) {
+                <div>
+                  <dt>Seasons</dt>
+                  <dd>{{ movie.totalSeasons }}</dd>
+                </div>
+              }
+            </dl>
+
+            <div class="ratings">
+              @for (rating of movie.Ratings; track rating.Source) {
+                <div class="rating">
+                  <span class="rating-source">{{ rating.Source }}</span>
+                  <strong>{{ rating.Value }}</strong>
+                </div>
+              }
+            </div>
+
+            <a
+              class="imdb-link"
+              [href]="'https://www.imdb.com/title/' + movie.imdbID"
+              target="_blank"
+              rel="noopener"
+            >
+              Open on IMDb ↗
+            </a>
+          </div>
+        </div>
+      } @else {
+        <div class="loading-state">
+          <p>{{ omdb.detailsError() || 'Could not load this movie. Please try again.' }}</p>
+        </div>
+      }
+    </div>
+  </div>
+}

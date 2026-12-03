@@ -1,0 +1,250 @@
+.toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  padding: 18px 0;
+  margin-bottom: 22px;
+  background: linear-gradient(180deg, var(--bg) 70%, transparent);
+  backdrop-filter: blur(10px);
+}
+
+.field {
+  position: relative;
+  flex: 1 1 320px;
+  display: flex;
+  align-items: center;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.field:focus-within {
+  border-color: rgba(245, 196, 81, 0.6);
+  box-shadow: 0 0 0 4px rgba(245, 196, 81, 0.1);
+}
+
+.search-icon {
+  width: 18px;
+  height: 18px;
+  margin-left: 18px;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.field input {
+  width: 100%;
+  padding: 14px 12px;
+  background: transparent;
+  border: 0;
+  color: var(--text);
+  font-size: 0.98rem;
+  font-family: inherit;
+  outline: none;
+}
+
+.field input::placeholder {
+  color: #6d7893;
+}
+
+/* Hide the browser's default search clear button. */
+.field input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.clear {
+  margin-right: 8px;
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  border: 0;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 0.7rem;
+  transition: background 0.2s ease, color 0.2s ease;
+}
+
+.clear:hover {
+  background: rgba(255, 255, 255, 0.16);
+  color: var(--text);
+}
+
+.filters {
+  display: flex;
+  gap: 6px;
+  padding: 5px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  overflow-x: auto;
+}
+
+.filter {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 500;
+  padding: 8px 16px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 0.2s ease, background 0.2s ease;
+}
+
+.filter:hover {
+  color: var(--text);
+}
+
+.filter.active {
+  background: var(--accent);
+  color: #0b0d12;
+  font-weight: 600;
+}
+
+.results-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.results-head h2 {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.query {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.count {
+  font-size: 0.78rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+  gap: 20px;
+}
+
+/* ---- Skeleton loading cards ---- */
+.skeleton {
+  border-radius: 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  padding-bottom: 16px;
+  overflow: hidden;
+}
+
+.skeleton-poster,
+.skeleton-line {
+  background: linear-gradient(90deg, #171c26 25%, #1f2634 37%, #171c26 63%);
+  background-size: 400% 100%;
+  animation: shimmer 1.4s ease infinite;
+}
+
+.skeleton-poster {
+  aspect-ratio: 2 / 3;
+}
+
+.skeleton-line {
+  height: 10px;
+  border-radius: 6px;
+  margin: 12px 14px 0;
+}
+
+.skeleton-line.wide {
+  width: 70%;
+}
+
+.skeleton-line.short {
+  width: 40%;
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+
+/* ---- Empty / error states ---- */
+.state {
+  text-align: center;
+  padding: 80px 20px;
+}
+
+.emoji {
+  font-size: 2.6rem;
+  margin: 0 0 12px;
+}
+
+.state h2 {
+  margin: 0 0 10px;
+  font-size: 1.35rem;
+  letter-spacing: -0.01em;
+}
+
+.hint {
+  margin: 4px 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+/* ---- Load more ---- */
+.more {
+  display: flex;
+  justify-content: center;
+  margin: 34px 0 10px;
+}
+
+.more button {
+  font-family: inherit;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 12px 32px;
+  cursor: pointer;
+  transition: border-color 0.2s ease, background 0.2s ease;
+}
+
+.more button:hover:not(:disabled) {
+  border-color: rgba(245, 196, 81, 0.55);
+  background: #1a2030;
+}
+
+.more button:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+
+@media (max-width: 640px) {
+  .toolbar {
+    position: static;
+    padding: 14px 0;
+  }
+
+  .grid {
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    gap: 14px;
+  }
+}
