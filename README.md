@@ -5,6 +5,7 @@ A small, modern **Angular 22** movie search app powered by the
 browse posters, and open a detail view with plot, cast and ratings.
 
 Built with **signals only** — no RxJS, no `*ngFor`, no `*ngIf`.
+Accounts and favourites are stored in **Supabase**.
 
 ## Run it
 
@@ -28,6 +29,22 @@ working (the free tier allows about 1,000 requests per day). Keys are limited to
 1,000 requests per day and the app makes a request per search, so keep that in
 mind during a demo.
 
+## Supabase: accounts + Favie Zone ❤️
+
+Users can register (name, e-mail, password), log in, and save movies to a
+private **Favie Zone** (`/favies`), shielded by a route guard and stored in
+Supabase.
+
+1. Create a project on <https://supabase.com> (free tier is fine).
+2. Open **SQL Editor**, paste [`supabase/migrations/001_favie_zone.sql`](supabase/migrations/001_favie_zone.sql) and run it.
+3. Copy **Project URL** and **publishable key** (Project Settings → API Keys)
+   into [`src/environments/environment.ts`](src/environments/environment.ts).
+4. Optional for classroom demos: Authentication → Sign In / Providers → Email →
+   turn off **Confirm email**, so new users are logged in right away.
+
+The full (Dutch) lesson lives in [`docs/angular-supabase-favie-zone.md`](docs/angular-supabase-favie-zone.md)
+and as an interactive page in `docs/angular-supabase-favie-zone.html`.
+
 ## Features
 
 - **Async search** with a 400 ms debounce (waits until you stop typing)
@@ -43,9 +60,14 @@ mind during a demo.
 
 ```
 src/app/
-├── app.ts / app.html / app.css          # header + hero + <app-movie-search>
+├── app.ts / app.html / app.css          # header (login state) + <router-outlet>
+├── app.routes.ts                        # /, /login, /favies (guarded)
+├── guards/auth.guard.ts                 # only logged-in users enter /favies
 ├── models/movie.ts                      # plain TypeScript interfaces
 ├── services/omdb.service.ts             # fetch calls + all signal state
+├── services/supabase.service.ts         # Supabase client + auth (user signal)
+├── services/favorites.service.ts        # favorites table: load / add / remove
+├── pages/home | login | favie-zone      # the three routed pages
 └── components/
     ├── movie-search/                    # search box, filters, grid, states
     ├── movie-card/                      # one poster card (signal input/output)
