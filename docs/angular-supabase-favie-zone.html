@@ -300,9 +300,13 @@
 <span class="kw">create trigger</span> on_auth_user_created
   <span class="kw">after insert on</span> auth.users
   <span class="kw">for each row execute function</span> public.<span class="fn">handle_new_user</span>();</code></pre>
-  <div class="note ok">🔍 <b>Bonusles uit de praktijk:</b> de Supabase <i>security advisor</i> zag dat elke functie in <code>public</code>
-  ook als API-call bereikbaar is. Oplossing: <code>002_lock_trigger_function.sql</code> met
-  <code>revoke execute … from public, anon, authenticated;</code>. Draai de advisors na <b>elke</b> schemawijziging.</div>
+  <div class="note warn">⚠️ Faalt de trigger (bv. een tikfout in een kolomnaam), dan <b>mislukt de registratie zelf</b>. Test hem goed.</div>
+  <div class="note ok">🔍 <b>Bonusles uit de praktijk:</b> de Supabase <i>Security Advisor</i> zag dat <code>anon</code> en <code>authenticated</code>
+  deze functie mochten uitvoeren. Standaard mogen zij dat bij elke nieuwe functie in <code>public</code>, via <code>POST /rest/v1/rpc/&lt;naam&gt;</code>.
+  Een <code>security definer</code>-functie draait met de rechten van haar eigenaar en omzeilt zo RLS. (Een triggerfunctie zelf aanroepen lukt
+  in de praktijk niet, maar het principe blijft: geef nooit meer rechten dan nodig.) Oplossing: <code>002_lock_trigger_function.sql</code> met
+  <code>revoke execute … from public, anon, authenticated;</code>. De trigger blijft werken: die heeft dat recht niet nodig.
+  Draai de advisors na <b>elke</b> schemawijziging.</div>
 </section>
 
 <!-- ============ 5. RLS ============ -->
@@ -353,6 +357,26 @@
   </table>
   <div class="note warn">⚠️ <b>Guard ≠ beveiliging.</b> De guard verbergt alleen een pagina. Met de DevTools kan iedereen de API
   rechtstreeks aanspreken. Zonder RLS zie je dan de data van <i>iedereen</i>.</div>
+
+  <h3>Twee lagen: eerst <code>GRANT</code>, dan RLS</h3>
+  <table>
+    <tr><th>Laag</th><th>Vraag</th><th>Bestand</th></tr>
+    <tr><td>1. <code>GRANT</code></td><td>Mag deze <b>rol</b> (<code>anon</code>, <code>authenticated</code>) de tabel überhaupt aanraken?</td><td><code>003_explicit_grants.sql</code></td></tr>
+    <tr><td>2. RLS-policy</td><td>Welke <b>rijen</b> mag deze gebruiker zien of wijzigen?</td><td><code>001_favie_zone.sql</code></td></tr>
+  </table>
+<pre><code><span class="kw">grant select, insert, delete on</span> public.favorites <span class="kw">to</span> authenticated;
+<span class="kw">grant select, update         on</span> public.profiles  <span class="kw">to</span> authenticated;</code></pre>
+  <div class="note">📅 <b>Nieuw sinds 2026:</b> vroeger kreeg elke nieuwe tabel in <code>public</code> automatisch alle rechten voor
+  <code>anon</code> en <code>authenticated</code>. Nieuwe Supabase-projecten doen dat <b>niet meer</b>. Zonder <code>GRANT</code> krijg je
+  <code>42501 permission denied for table favorites</code>. Zet de grants daarom altijd in dezelfde migratie als je RLS
+  (hier apart in <code>003</code>, omdat <code>001</code> al uitgevoerd was). <code>anon</code> krijgt bij ons niets.</div>
+  <p>Zelf testen in de SQL Editor:</p>
+<pre><code><span class="kw">begin</span>;
+  <span class="kw">set local role</span> anon;
+  <span class="kw">select</span> count(*) <span class="kw">from</span> public.favorites;
+<span class="kw">rollback</span>;</code></pre>
+  <p>Krijg je <code>0</code> (ouder project: grant wel, RLS filtert alles weg) of <code>permission denied</code>
+  (geen grant voor <code>anon</code>)? Allebei betekenen ze: beveiligd.</p>
 </section>
 
 <!-- ============ 6. ANGULAR ============ -->
@@ -378,7 +402,8 @@
   supabaseUrl: <span class="str">'https://&lt;project-ref&gt;.supabase.co'</span>,
   supabaseKey: <span class="str">'sb_publishable_...'</span>, <span class="cm">// publiek: RLS beschermt de data</span>
 };</code></pre>
-    <div class="note warn">⚠️ Zet <b>nooit</b> de <code>secret</code>/<code>service_role</code>-key in een frontend: die negeert RLS volledig.</div>
+    <div class="note warn">⚠️ Zet <b>nooit</b> de <code>secret</code>/<code>service_role</code>-key in een frontend: die negeert RLS volledig.
+    (Een nieuwe <code>sb_secret_</code>-key weigert Supabase zelfs vanuit een browser met HTTP 401, de oude <code>service_role</code>-key niet.)</div>
   </div>
 
   <div class="tabpane" id="s2">
@@ -389,6 +414,7 @@
 
   <span class="kw">readonly</span> user = <span class="fn">signal</span>&lt;User | <span class="kw">null</span>&gt;(<span class="kw">null</span>);
   <span class="kw">readonly</span> isLoggedIn = <span class="fn">computed</span>(() => <span class="kw">this</span>.user() !== <span class="kw">null</span>);
+  <span class="kw">readonly</span> userId = <span class="fn">computed</span>(() => <span class="kw">this</span>.user()?.id ?? <span class="kw">null</span>);  <span class="cm">// toegevoegd in stap 5</span>
   <span class="kw">readonly</span> ready: Promise&lt;<span class="kw">void</span>&gt;;
 
   <span class="kw">constructor</span>() {
@@ -431,8 +457,9 @@ providers: [<span class="fn">provideBrowserGlobalErrorListeners</span>(), <span 
   <div class="tabpane" id="s4">
     <h3>Login- en registreerpagina <span class="chip">bce53bc</span></h3>
     <div class="note">📬 <b>Belangrijk vóór je test: zet "Confirm email" uit.</b><br />
-      Standaard stuurt Supabase een bevestigingsmail en ben je <b>niet</b> meteen ingelogd. De ingebouwde mailer
-      verstuurt maar enkele mails per uur, en mails naar verzonnen adressen "bouncen" (Supabase kan je project daarvoor beperken).<br />
+      Standaard stuurt Supabase een bevestigingsmail en ben je <b>niet</b> meteen ingelogd. Zonder eigen SMTP-server stuurt de
+      ingebouwde mailer bovendien <b>alleen naar leden van je Supabase-organisatie</b>: een student met een ander adres krijgt
+      <code>Email address not authorized</code>. En het zijn maar enkele mails per uur.<br />
       <b>Dashboard → Authentication → Sign In / Providers → Email → Confirm email: OFF → Save.</b><br />
       In productie zet je dit <b>weer aan</b>, met eigen SMTP.</div>
 <pre><code>&lt;input type=<span class="str">"email"</span> [value]=<span class="str">"email()"</span> (input)=<span class="str">"email.set(value($event))"</span> /&gt;</code></pre>
@@ -575,17 +602,18 @@ Authorization: Bearer eyJ...     <span class="cm">← de JWT: daaruit haalt Post
       <details open><summary>RLS vergeten = datalek</summary><p>Je <b>moet</b> RLS begrijpen. Een tabel zonder (goede) policies is ofwel dicht, ofwel open voor iedereen.</p></details>
       <details><summary>Logica in SQL</summary><p>Complexe regels in policies en triggers zijn moeilijker te testen en debuggen.</p></details>
       <details><summary>Afhankelijk van een dienst</summary><p>Uptime, prijzen en limieten liggen bij Supabase (tenzij je zelf host).</p></details>
-      <details><summary>Gratis projecten pauzeren</summary><p>Na een periode zonder activiteit pauzeert een gratis project: lastig voor een demo maanden later.</p></details>
-      <details><summary>E-mail limieten</summary><p>De ingebouwde mailer is sterk begrensd; voor productie heb je eigen SMTP nodig.</p></details>
+      <details><summary>Gratis projecten pauzeren</summary><p>Na ± 7 dagen weinig activiteit pauzeert een gratis project (na een waarschuwingsmail): lastig voor een demo maanden later.</p></details>
+      <details><summary>E-mail limieten</summary><p>De ingebouwde mailer stuurt alleen naar leden van je organisatie en maar enkele mails per uur; voor echte gebruikers heb je eigen SMTP nodig.</p></details>
+      <details><summary>Veranderingen</summary><p>Supabase evolueert snel: nieuwe API-sleutels, legacy keys stoppen eind 2026, nieuwe tabellen krijgen geen automatische grants meer. Volg de changelog.</p></details>
       <details><summary>Geheimen</summary><p>Betalingen of API-sleutels van derden horen niet in de browser → Edge Function of eigen backend.</p></details>
     </div>
   </div>
   <h3>Vergelijking</h3>
   <table>
     <tr><th></th><th>Supabase</th><th>Firebase</th><th>Eigen backend</th></tr>
-    <tr><td>Database</td><td>Postgres (SQL)</td><td>Firestore (NoSQL)</td><td>naar keuze</td></tr>
+    <tr><td>Database</td><td>Postgres (SQL)</td><td>vooral Firestore (NoSQL)</td><td>naar keuze</td></tr>
     <tr><td>Beveiliging</td><td>RLS (SQL)</td><td>Security Rules</td><td>eigen code</td></tr>
-    <tr><td>Open source</td><td>✅</td><td>❌</td><td>✅</td></tr>
+    <tr><td>Open source</td><td>✅</td><td>❌ (backend; de SDK's wel)</td><td>✅</td></tr>
     <tr><td>Snel starten</td><td>⚡⚡⚡</td><td>⚡⚡⚡</td><td>⚡</td></tr>
     <tr><td>Controle</td><td>middel</td><td>laag</td><td>volledig</td></tr>
   </table>
@@ -600,11 +628,12 @@ Authorization: Bearer eyJ...     <span class="cm">← de JWT: daaruit haalt Post
   <ol class="steps-list">
     <li><b>Project aanmaken</b>: <a href="https://supabase.com" target="_blank" rel="noopener">supabase.com</a> → <i>New project</i>.
       Kies een naam, een sterk databasewachtwoord en een regio dicht bij je gebruikers (bv. <i>Central EU (Frankfurt)</i>). <a href="#sleutels">Details →</a></li>
-    <li><b>Schema</b>: <i>SQL Editor</i> → <i>New query</i> → plak <code>001_favie_zone.sql</code> → <i>Run</i>. Daarna <code>002_lock_trigger_function.sql</code>.</li>
-    <li><b>Controleren</b>: <i>Table Editor</i> toont <code>profiles</code> en <code>favorites</code> met 🔒. <i>Database → Advisors</i> is leeg.</li>
-    <li><b>Sleutels</b>: <i>Project Settings → API Keys</i> → <b>Project URL</b> + <b>publishable key</b> in <code>environment.ts</code>. <a href="#sleutels">Details →</a></li>
+    <li><b>Schema</b>: <i>SQL Editor</i> → <i>New query</i> → plak <code>001_favie_zone.sql</code> → <i>Run</i>. Daarna <code>002_lock_trigger_function.sql</code> en <code>003_explicit_grants.sql</code>, in die volgorde.</li>
+    <li><b>Controleren</b>: <i>Table Editor</i> toont <code>profiles</code> en <code>favorites</code> <b>zonder</b> rode waarschuwing dat RLS uit staat (bv. <i>Unrestricted</i>).
+      <i>Advisors → Security Advisor</i>: geen fouten. Alleen <i>Leaked Password Protection Disabled</i> mag blijven (pas vanaf het Pro-plan).</li>
+    <li><b>Sleutels</b>: knop <b>Connect</b> bovenaan → <b>Project URL</b> + <b>publishable key</b> in <code>environment.ts</code>. <a href="#sleutels">Details →</a></li>
     <li><b>📬 Confirm email uitzetten (voor de les)</b>: <i>Authentication → Sign In / Providers → Email → Confirm email: OFF → Save</i>.
-      Dan ben je na registratie meteen ingelogd. Dit kan (nog) niet via de MCP-server: één klik in het dashboard. In productie weer <b>aan</b>.</li>
+      Dan ben je na registratie meteen ingelogd en vermijd je <code>Email address not authorized</code>. Dit kan (nog) niet via de MCP-server: één klik in het dashboard. In productie weer <b>aan</b>.</li>
     <li><b>Starten</b>: <code>npm install</code> en <code>npm start</code> → <code>http://localhost:4200</code>.</li>
     <li><b>Testen</b>:
       <ul>
@@ -640,11 +669,11 @@ Authorization: Bearer eyJ...     <span class="cm">← de JWT: daaruit haalt Post
   <h3>B. De twee waarden die Angular nodig heeft</h3>
   <div class="grid2">
     <div class="card"><b>🌍 Project URL</b> (<i>waar</i> staat je project)<br />
-      <span style="color:var(--muted)">Bovenaan <b>Connect</b>, of <b>Project Settings → Data API</b>.</span>
-      <pre style="margin:10px 0 0"><code>https://<span class="str">abcdefghijklmnop</span>.supabase.co</code></pre>
-      <small style="color:var(--muted)">Het groene stuk is je <b>project ref</b> (ook nodig voor MCP en de CLI).</small></div>
+      <span style="color:var(--muted)">Klik bovenaan in het dashboard op <b>Connect</b>.</span>
+      <pre style="margin:10px 0 0"><code>https://<span class="str">abcdefghijklmnopqrst</span>.supabase.co</code></pre>
+      <small style="color:var(--muted)">Het groene stuk (20 letters) is je <b>project ref</b>: ook nodig voor MCP en de CLI, en zichtbaar in de adresbalk (<code>/dashboard/project/&lt;ref&gt;</code>).</small></div>
     <div class="card"><b>🔑 Publishable key</b> (<i>wie</i> ben je)<br />
-      <span style="color:var(--muted)"><b>Project Settings → API Keys</b> → de key die begint met:</span>
+      <span style="color:var(--muted)">Ook in <b>Connect</b>, of <b>Project Settings → API Keys</b> → de key die begint met:</span>
       <pre style="margin:10px 0 0"><code>sb_publishable_...</code></pre></div>
   </div>
 
@@ -665,7 +694,7 @@ Authorization: Bearer eyJ...     <span class="cm">← de JWT: daaruit haalt Post
 };</code></pre></div>
     <div><small style="color:var(--muted)">Na (jouw eigen waarden)</small>
 <pre><code><span class="kw">export const</span> environment = {
-  supabaseUrl: <span class="str">'https://abcdefghijklmnop.supabase.co'</span>,
+  supabaseUrl: <span class="str">'https://abcdefghijklmnopqrst.supabase.co'</span>,
   supabaseKey: <span class="str">'sb_publishable_AbC123...'</span>,
 };</code></pre></div>
   </div>
@@ -691,8 +720,9 @@ Authorization: Bearer eyJ...     <span class="cm">← de JWT: daaruit haalt Post
     <tr><th>Wat je ziet</th><th>Betekenis</th></tr>
     <tr><td>Status <b>200</b></td><td>✅ Verbonden!</td></tr>
     <tr><td><code>Invalid API key</code> / 401</td><td>Key verkeerd gekopieerd of van een ander project</td></tr>
-    <tr><td><code>Failed to fetch</code> / <code>ERR_NAME_NOT_RESOLVED</code></td><td>URL fout (tikfout in de ref, <code>http</code> i.p.v. <code>https</code>)</td></tr>
-    <tr><td>Hangt / time-out</td><td>Project gepauzeerd → <b>Restore</b> in het dashboard</td></tr>
+    <tr><td><code>Failed to fetch</code> / <code>ERR_NAME_NOT_RESOLVED</code></td><td>URL fout (meestal een tikfout in de ref)</td></tr>
+    <tr><td><code>42501 permission denied for table …</code></td><td>Verbonden, maar <code>003_explicit_grants.sql</code> ontbreekt (hoofdstuk 5)</td></tr>
+    <tr><td>Status <b>540</b> (<i>project paused</i>)</td><td>Project gepauzeerd → <b>Resume project</b> in het dashboard</td></tr>
     <tr><td>Request naar <code>YOUR-PROJECT-REF</code></td><td><code>environment.ts</code> niet opgeslagen</td></tr>
   </table>
   <div class="note">💡 <b>Mag dit in git?</b> URL en publishable key: ja, ze zijn toch zichtbaar in de browser.
@@ -736,19 +766,22 @@ claude mcp add --transport http supabase \
 <span class="cm"># Supabase best practices voor agents</span>
 npx skills add supabase/agent-skills</code></pre>
     <p>Controleer in Claude Code met <code>/mcp</code> of de server verbonden is.</p>
+    <div class="note">Let op: met <code>project_ref</code> kan de agent geen projecten meer aanmaken, en met <code>read_only=true</code>
+    geen migraties meer uitvoeren. Kies dus per taak.</div>
   </div>
 
   <div class="tabpane" id="a2">
     <table>
       <tr><th>MCP-tool</th><th>Waarvoor</th></tr>
       <tr><td><code>list_organizations</code>, <code>list_projects</code></td><td>Bestaande projecten vinden</td></tr>
-      <tr><td><code>create_project</code></td><td>Nieuw project (vraagt bevestiging van de kost)</td></tr>
+      <tr><td><code>create_project</code></td><td>Nieuw project (eerst bevestiging van de kost via <code>get_cost</code>/<code>confirm_cost</code>)</td></tr>
       <tr><td><code>apply_migration</code></td><td>Schemawijziging (DDL) uitvoeren en bijhouden</td></tr>
       <tr><td><code>execute_sql</code></td><td>Query draaien: testen, data bekijken</td></tr>
       <tr><td><code>list_tables</code></td><td>Controleren wat er bestaat</td></tr>
       <tr><td><code>get_project_url</code>, <code>get_publishable_keys</code></td><td>Sleutels voor <code>environment.ts</code></td></tr>
       <tr><td><code>get_advisors</code></td><td>Security- en performancecontrole</td></tr>
       <tr><td><code>generate_typescript_types</code></td><td>TypeScript-types uit je schema</td></tr>
+      <tr><td><code>query_logs</code> (of <code>get_logs</code>)</td><td>Debuggen: logs van API, Auth, Postgres…</td></tr>
     </table>
   </div>
 
@@ -759,8 +792,8 @@ npx skills add supabase/agent-skills</code></pre>
   </div>
 
   <div class="tabpane" id="a4">
-<pre><code>Maak een nieuw Supabase-project "cinesearch-dev" in Frankfurt. Voer
-supabase/migrations/001_favie_zone.sql en 002_… uit, zet de URL en
+<pre><code>Maak een nieuw Supabase-project "cinesearch-dev" in Frankfurt. Voer alle
+bestanden in supabase/migrations/ in volgorde uit, zet de URL en
 publishable key in src/environments/environment.ts en draai de security advisors.</code></pre>
 <pre><code>Voeg een kolom "rating" (1–5) toe aan favorites als nieuwe migratie in
 supabase/migrations/, pas de Favorite-interface aan en controleer de advisors.</code></pre>
@@ -780,11 +813,15 @@ supabase/migrations/, pas de Favorite-interface aan en controleer de advisors.</
 
   <div class="tabpane" id="a6">
 <pre><code>npm i -D supabase
+npx supabase init               <span class="cm"># maakt supabase/config.toml</span>
 npx supabase login
-npx supabase link --project-ref &lt;project-ref&gt;
-npx supabase db push            <span class="cm"># voert supabase/migrations/*.sql uit</span>
-npx supabase gen types typescript --linked > src/app/models/database.types.ts</code></pre>
+npx supabase link --project-ref &lt;project-ref&gt;   <span class="cm"># vraagt je databasewachtwoord</span>
+npx supabase db push            <span class="cm"># voert de migraties uit die remote nog niet liepen</span>
+npx supabase gen types --lang typescript --linked > src/app/models/database.types.ts</code></pre>
     <p>Zonder AI, en ideaal in een CI-pipeline: elke merge op <code>main</code> → <code>db push</code>.</p>
+    <div class="note">De CLI houdt bij welke migraties al uitgevoerd zijn en verwacht bestandsnamen met een <b>tijdstempel</b>
+    (maak ze met <code>npx supabase migration new &lt;naam&gt;</code>). Dit project werd via MCP opgezet, dus remote staan de migraties
+    onder een tijdstempel. Check eerst <code>npx supabase migration list</code>; wijkt het af, gebruik dan <code>npx supabase migration repair</code>.</div>
   </div>
 </section>
 
@@ -796,12 +833,14 @@ npx supabase gen types typescript --linked > src/app/models/database.types.ts</c
     <tr><th>Symptoom</th><th>Oorzaak</th><th>Oplossing</th></tr>
     <tr><td>Na reload altijd naar <code>/login</code></td><td>Guard wacht niet op de sessie</td><td><code>await supabase.ready</code></td></tr>
     <tr><td>Lijst leeg, geen fout</td><td>RLS aan, geen <code>select</code>-policy</td><td>Policy toevoegen</td></tr>
+    <tr><td><code>permission denied for table favorites</code> (42501)</td><td>Geen <code>GRANT</code> voor de rol (nieuwe projecten)</td><td><code>003_explicit_grants.sql</code> uitvoeren</td></tr>
     <tr><td><code>new row violates row-level security policy</code></td><td><code>with check</code> faalt</td><td><code>user_id</code> weglaten; default <code>auth.uid()</code></td></tr>
     <tr><td><code>duplicate key value (23505)</code></td><td>Film al bewaard</td><td>Normaal; netjes tonen</td></tr>
-    <tr><td>"Email address is invalid"</td><td>Testadres op <code>example.com</code></td><td>Echt domein gebruiken</td></tr>
+    <tr><td>"Email address is invalid"</td><td>Testadres op <code>example.com</code> (test-domeinen geweigerd)</td><td>Echt domein gebruiken</td></tr>
+    <tr><td><code>Email address not authorized</code></td><td><i>Confirm email</i> aan; ingebouwde mailer stuurt alleen naar leden van je organisatie</td><td><i>Confirm email</i> uit (les) of eigen SMTP</td></tr>
     <tr><td>Na registreren niet ingelogd</td><td><i>Confirm email</i> staat aan</td><td>Uitzetten voor de les (hoofdstuk 10, stap 5)</td></tr>
     <tr><td><code>Email rate limit exceeded</code></td><td>Ingebouwde mailer begrensd</td><td>Wachten / eigen SMTP</td></tr>
-    <tr><td>Project reageert niet</td><td>Gratis project gepauzeerd</td><td><i>Restore</i> in het dashboard</td></tr>
+    <tr><td>Status 540, project reageert niet</td><td>Gratis project gepauzeerd</td><td><i>Resume project</i> in het dashboard</td></tr>
   </table>
 </section>
 
@@ -819,9 +858,11 @@ npx supabase gen types typescript --linked > src/app/models/database.types.ts</c
   <h2>Oefeningen</h2>
   <ol>
     <li><b>Teller</b>: toon in de header het aantal favorieten (<code>computed</code>).</li>
-    <li><b>Rating</b>: kolom <code>rating smallint check (rating between 1 and 5)</code> via een nieuwe migratie + een <code>for update</code>-policy.</li>
+    <li><b>Rating</b>: kolom <code>rating smallint check (rating between 1 and 5)</code> via een nieuwe migratie + een <code>for update</code>-policy
+      + <code>grant update on public.favorites to authenticated</code>.</li>
     <li><b>Profiel</b>: lees de naam uit <code>profiles</code> en maak een pagina om hem te wijzigen.</li>
-    <li><b>Realtime</b>: open de Favie Zone in twee tabbladen; gebruik <code>client.channel(…)</code> zodat nieuwe favorieten meteen overal verschijnen.</li>
+    <li><b>Realtime</b>: open de Favie Zone in twee tabbladen; gebruik <code>client.channel(…)</code> zodat nieuwe favorieten meteen overal verschijnen.
+      Tip: <code>alter publication supabase_realtime add table public.favorites;</code></li>
     <li><b>Publieke lijst</b>: <code>is_public boolean</code> + een extra <code>select</code>-policy. Denk goed na over <code>using</code>!</li>
     <li><b>Agent</b>: laat een AI-agent oefening 2 uitvoeren via MCP en review de migratie vóór je ze toepast.</li>
   </ol>
@@ -883,7 +924,7 @@ paintProgress();
 const blocks = {
   db: ['🗄️ Database (PostgreSQL)', 'Een volwaardige Postgres-database: tabellen, relaties, SQL, constraints.', '✅ profiles + favorites'],
   auth: ['🔑 Auth', 'Registreren, inloggen, sessies (JWT). Wachtwoorden worden gehasht opgeslagen in auth.users.', '✅ e-mail + wachtwoord'],
-  api: ['⚡ Auto-API (PostgREST)', 'Elke tabel wordt automatisch een REST-endpoint: /rest/v1/favorites.', '✅ via supabase-js'],
+  api: ['⚡ Auto-API (PostgREST)', 'Elke tabel waarop je een GRANT geeft, wordt automatisch een REST-endpoint: /rest/v1/favorites.', '✅ via supabase-js'],
   rls: ['🔒 Row Level Security', 'Regels in de database die per rij bepalen wie wat mag. De echte beveiliging.', '✅ cruciaal!'],
   storage: ['📦 Storage', 'Bestanden uploaden en serveren (afbeeldingen, pdf\'s), ook met policies.', '❌ niet in deze les'],
   realtime: ['📡 Realtime', 'Luister via websockets naar wijzigingen in de database.', '🧪 oefening 4'],
@@ -995,8 +1036,8 @@ $('#gGo').onclick = () => {
 // ---------- Ch10b: which key? ----------
 const keyInfo = {
   pub: '<span class="pill g">✅ Deze!</span> De publishable key mag publiek in de frontend staan. RLS beschermt de data, en je kan hem los vervangen als hij uitlekt.',
-  anon: '<span class="pill y">⚠️ Werkt ook</span> Oudere tutorials gebruiken deze JWT. Kies liever de publishable key: die is makkelijker te vervangen.',
-  secret: '<span class="pill r">❌ Nooit in Angular!</span> Deze sleutel negeert RLS volledig: wie hem heeft, kan alle data lezen en wissen. Alleen voor servers.',
+  anon: '<span class="pill y">⚠️ Verouderd</span> Oudere tutorials gebruiken deze JWT, maar Supabase laat de legacy keys maar werken tot eind 2026. Kies de publishable key: die kan je ook apart vervangen.',
+  secret: '<span class="pill r">❌ Nooit in Angular!</span> Deze sleutel negeert RLS volledig: wie hem heeft, kan alle data lezen en wissen. Alleen voor servers. (Een sb_secret_-key geeft in een browser zelfs altijd HTTP 401.)',
 };
 const keyBtns = $$('#keyPick button');
 keyBtns.forEach((b) => b.onclick = () => {
@@ -1020,7 +1061,7 @@ $('#chkGo').onclick = () => {
   else if (key.startsWith('eyJ')) {
     let role = '';
     try { role = JSON.parse(atob(key.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).role; } catch {}
-    msgs.push(role === 'service_role' ? '🚨 Dit is de legacy <b>service_role</b> key! Nooit in de frontend.' : '⚠️ Legacy anon key: werkt, maar de publishable key is beter.');
+    msgs.push(role === 'service_role' ? '🚨 Dit is de legacy <b>service_role</b> key! Nooit in de frontend.' : '⚠️ Legacy anon key: werkt maar tot eind 2026. Gebruik de publishable key.');
   } else msgs.push('❌ Onbekend formaat: verwacht <code>sb_publishable_...</code>.');
   if (/\s/.test(key)) msgs.push('❌ Er staat een spatie of enter in je key.');
   $('#chkOut').innerHTML = msgs.join('<br>');
@@ -1035,11 +1076,12 @@ const replay = [
   '🤖  apply_migration("001_favie_zone") → ✅',
   '🤖  get_project_url + get_publishable_keys → environment.ts',
   '🤖  get_advisors(security) → ⚠️ handle_new_user() bereikbaar via /rpc',
-  '🤖  apply_migration("002_lock_trigger_function") → advisors: 0 waarschuwingen ✅',
+  '🤖  apply_migration("002_lock_trigger_function") → die waarschuwing is weg ✅ (alleen "Leaked Password Protection" blijft: Pro-plan)',
   '🧑  Mens zet "Confirm email" uit in het dashboard (kan niet via MCP)',
   '🤖  Browser-test: registreren → inloggen → ❤️ → verwijderen → uitloggen ✅',
   '🤖  execute_sql als anon / als andere gebruiker → 0 rijen: RLS werkt ✅',
   '🤖  Elke stap = één kleine git commit 📦',
+  '🔎  Review tegen de docs: nieuwe projecten krijgen geen automatische grants meer → 003_explicit_grants.sql',
 ];
 let ri = 0;
 $('#replayNext').onclick = () => { if (ri < replay.length) $('#replayLog').textContent += replay[ri++] + '\n'; };
@@ -1057,8 +1099,10 @@ const quiz = [
    'Zo kan niemand een rij op naam van iemand anders aanmaken; de with check-policy controleert het nog eens.'],
   ['Wat is het verschil tussen using en with check?', ['Geen verschil', 'using = bestaande rijen, with check = nieuwe rijen', 'using = insert, with check = select'], 1,
    'using filtert welke bestaande rijen je mag zien/wijzigen/verwijderen; with check valideert nieuwe of gewijzigde rijen.'],
-  ['Waarom zet je "Confirm email" uit tijdens de les?', ['Het is veiliger', 'Zodat je na registreren meteen ingelogd bent en geen mail-limiet of bounces krijgt', 'Anders werkt de trigger niet'], 1,
-   'De trigger werkt in beide gevallen. Uitzetten is handig voor demo\'s; in productie zet je het weer aan.'],
+  ['Waarom zet je "Confirm email" uit tijdens de les?', ['Het is veiliger', 'Zodat je meteen ingelogd bent: de ingebouwde mailer stuurt alleen naar leden van je organisatie en maar enkele mails per uur', 'Anders werkt de trigger niet'], 1,
+   'De trigger werkt in beide gevallen. Uitzetten is handig voor demo\'s; in productie zet je het weer aan, met eigen SMTP.'],
+  ['Je nieuwe tabel geeft "42501 permission denied". Wat ontbreekt er?', ['Een RLS-policy', 'Een GRANT voor de rol (anon/authenticated)', 'Een herstart van Angular'], 1,
+   'Eerst bepaalt een GRANT of een rol de tabel mag aanraken; daarna filtert RLS de rijen. Een ontbrekende policy geeft geen fout, maar een lege lijst.'],
   ['Wat doet een MCP-server voor een AI-agent?', ['Hij schrijft de Angular-code', 'Hij geeft de agent tools om met een externe dienst (zoals Supabase) te praten', 'Hij vervangt de database'], 1,
    'Via MCP kan de agent bv. create_project, apply_migration en get_advisors aanroepen. Jij blijft bevestigen wat kost of vernietigt.'],
 ];
@@ -1082,6 +1126,7 @@ const checks = [
   'Ik weet waarom de publishable key in de frontend mag, en de secret key nooit.',
   'Ik kan het verschil tussen een guard en RLS uitleggen.',
   'Ik begrijp using vs with check en auth.uid().',
+  'Ik weet dat een rol eerst een GRANT nodig heeft, en dat RLS daarna de rijen filtert.',
   'Ik weet waarom de guard op supabase.ready wacht.',
   'Ik kan een tabel + policies toevoegen als migratiebestand.',
   'Ik weet waarom ik "Confirm email" uitzet voor de les en aanzet in productie.',

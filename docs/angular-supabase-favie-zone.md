@@ -61,7 +61,7 @@ een server te schrijven. Onder de motorkap is het open-source software rond éé
 |---|---|---|
 | **Database** (Postgres) | Tabellen, relaties, SQL | ✅ `profiles`, `favorites` |
 | **Auth** | Registreren, inloggen, sessies (JWT) | ✅ e-mail + wachtwoord |
-| **Auto-API** (PostgREST) | Elke tabel wordt automatisch een REST-API | ✅ via de SDK |
+| **Auto-API** (PostgREST) | Elke tabel waarop je een `GRANT` geeft, wordt automatisch een REST-API | ✅ via de SDK |
 | **Row Level Security** | Regels *in* de database: wie mag welke rij zien | ✅ cruciaal |
 | Storage | Bestanden (afbeeldingen, pdf's) | ❌ |
 | Realtime | Live updates via websockets | ❌ (oefening!) |
@@ -169,10 +169,17 @@ Angular stuurt de naam mee als *metadata* bij `signUp()`. Zodra Supabase de gebr
 kopieert de trigger die naam naar `profiles`. Dit werkt zelfs als de gebruiker zijn e-mail nog
 moet bevestigen (en dus nog geen sessie heeft om zelf iets weg te schrijven).
 
-> 🔍 **Bonusles uit de praktijk:** de Supabase *security advisor* merkte op dat elke functie in het
-> `public`-schema ook als API-call bereikbaar is (`/rest/v1/rpc/handle_new_user`). Daarom
-> [`002_lock_trigger_function.sql`](../supabase/migrations/002_lock_trigger_function.sql):
-> `revoke execute ... from public, anon, authenticated;`. Run de advisors na elke schemawijziging!
+> ⚠️ Faalt de trigger (bv. een tikfout in een kolomnaam), dan **mislukt de registratie zelf**.
+> Test hem dus goed. De Supabase-docs waarschuwen hier ook voor.
+
+> 🔍 **Bonusles uit de praktijk:** de Supabase *Security Advisor* merkte op dat `anon` en
+> `authenticated` deze functie mochten uitvoeren. Standaard mogen zij dat bij **elke** nieuwe functie
+> in `public`, en dan is ze bereikbaar via `POST /rest/v1/rpc/<naam>`. Een `security definer`-functie
+> draait bovendien met de rechten van haar eigenaar en omzeilt zo RLS. (Een triggerfunctie zelf
+> aanroepen lukt in de praktijk niet, maar het principe blijft: geef nooit meer rechten dan nodig.)
+> Daarom [`002_lock_trigger_function.sql`](../supabase/migrations/002_lock_trigger_function.sql):
+> `revoke execute ... from public, anon, authenticated;`. De trigger blijft werken: een trigger heeft
+> dat recht niet nodig. Run de advisors na elke schemawijziging!
 
 ---
 
@@ -218,14 +225,39 @@ Postgres maakt er: select * from favorites WHERE auth.uid() = user_id
 > developer tools kan de API rechtstreeks aanspreken. Zonder RLS zou die alle favorieten van
 > iedereen kunnen lezen. **Zet RLS altijd aan op elke tabel in `public`.**
 
+### Twee lagen: eerst `GRANT`, dan RLS
+
+Postgres controleert twee dingen, in deze volgorde:
+
+| Laag | Vraag | Waar? |
+|---|---|---|
+| 1. `GRANT` | Mag deze **rol** (`anon`, `authenticated`) de tabel überhaupt aanraken? | [`003_explicit_grants.sql`](../supabase/migrations/003_explicit_grants.sql) |
+| 2. RLS-policy | Welke **rijen** mag deze gebruiker zien of wijzigen? | `001_favie_zone.sql` |
+
+```sql
+grant select, insert, delete on public.favorites to authenticated;
+grant select, update         on public.profiles  to authenticated;
+```
+
+> 📅 **Nieuw sinds 2026:** vroeger kreeg elke nieuwe tabel in `public` automatisch alle rechten voor
+> `anon` en `authenticated`. Nieuwe Supabase-projecten doen dat **niet meer**. Zonder `GRANT` krijg je
+> `42501 permission denied for table favorites`. Zet de grants daarom altijd **in dezelfde migratie**
+> als je RLS (hier staan ze apart in `003`, omdat `001` al uitgevoerd was). `anon` krijgt bij ons
+> niets: wie niet ingelogd is, heeft geen favorieten.
+
 Zelf testen in de SQL Editor:
 
 ```sql
 begin;
   set local role anon;
-  select count(*) from public.favorites;   -- 0, ook al staan er rijen in
-commit;
+  select count(*) from public.favorites;
+rollback;
 ```
+
+Twee mogelijke uitkomsten, en allebei betekenen ze "beveiligd":
+
+- `0`, ook al staan er rijen in → `anon` heeft (op een ouder project) wel een grant, maar RLS filtert alles weg;
+- `permission denied for table favorites` → `anon` heeft geen grant (nieuw project + `003`).
 
 ---
 
@@ -248,6 +280,8 @@ export const environment = {
 ```
 
 > ⚠️ Zet **nooit** de `secret`/`service_role` key in een frontend: die negeert RLS volledig.
+> (Een nieuwe `sb_secret_...` key weigert Supabase zelfs vanuit een browser met HTTP 401,
+> de oude `service_role` key niet.)
 
 ### Stap 2 — `SupabaseService` (`ed676d7`)
 
@@ -258,6 +292,7 @@ export class SupabaseService {
 
   readonly user = signal<User | null>(null);
   readonly isLoggedIn = computed(() => this.user() !== null);
+  readonly userId = computed(() => this.user()?.id ?? null);   // toegevoegd in stap 6
   readonly userName = computed(() => this.user()?.user_metadata?.['name'] ?? '');
 
   readonly ready: Promise<void>;
@@ -331,9 +366,10 @@ export const authGuard: CanActivateFn = async () => {
 
 > 📬 **Belangrijk vóór je gaat testen: zet "Confirm email" uit.**
 > Standaard stuurt Supabase na registratie een bevestigingsmail en ben je **niet** meteen ingelogd
-> (de app toont dan "Check your mailbox…"). Voor de les is dat onhandig: de ingebouwde mailer
-> verstuurt maar enkele mails per uur, en mails naar verzonnen adressen "bouncen", waardoor
-> Supabase je project kan beperken.
+> (de app toont dan "Check your mailbox…"). Voor de les werkt dat niet: zonder eigen SMTP-server
+> stuurt de ingebouwde mailer **alleen naar e-mailadressen van leden van je Supabase-organisatie**.
+> Registreert een student zich met een ander adres, dan krijgt die de fout
+> `Email address not authorized`. Bovendien verstuurt de ingebouwde mailer maar enkele mails per uur.
 >
 > **Dashboard → Authentication → Sign In / Providers → Email → Confirm email: OFF → Save.**
 >
@@ -467,8 +503,9 @@ Wat de SDK je bespaart:
 | **RLS vergeten = datalek** | Zonder policies is een tabel via de publieke key bereikbaar (of volledig dicht). Je *moet* RLS begrijpen. |
 | **Logica in SQL** | Complexe businessregels in policies/triggers zijn moeilijker te testen en debuggen dan gewone code. |
 | **Afhankelijkheid van een dienst** | Uptime, prijzen en limieten liggen bij Supabase (tenzij je zelf host). |
-| **Gratis projecten pauzeren** | Na een periode zonder activiteit wordt een gratis project gepauzeerd. Lastig voor een demo die je maanden later toont. |
-| **E-mail** | De ingebouwde mailer heeft strikte limieten; voor productie heb je eigen SMTP nodig. |
+| **Gratis projecten pauzeren** | Een gratis project met ± 7 dagen weinig activiteit wordt gepauzeerd (je krijgt eerst een waarschuwingsmail). Lastig voor een demo die je maanden later toont. |
+| **E-mail** | De ingebouwde mailer stuurt alleen naar leden van je organisatie en maar enkele mails per uur; voor echte gebruikers heb je eigen SMTP nodig. |
+| **Veranderingen** | Supabase evolueert snel: nieuwe API-sleutels, de legacy keys stoppen eind 2026, nieuwe tabellen krijgen geen automatische grants meer. Lees de changelog. |
 | **Geheimen** | Sommige logica (betalingen, API-sleutels van derden) hoort niet in de browser → dan toch een Edge Function of eigen backend. |
 
 ### Wanneer liever níét?
@@ -481,9 +518,9 @@ Wat de SDK je bespaart:
 
 | | Supabase | Firebase | Eigen backend |
 |---|---|---|---|
-| Database | Postgres (SQL) | Firestore (NoSQL) | wat je kiest |
+| Database | Postgres (SQL) | vooral Firestore (NoSQL) | wat je kiest |
 | Beveiliging | RLS (SQL) | Security Rules | eigen code |
-| Open source | ✅ | ❌ | ✅ |
+| Open source | ✅ | ❌ (backend; de SDK's wel) | ✅ |
 | Snelheid om te starten | ⚡⚡⚡ | ⚡⚡⚡ | ⚡ |
 | Controle | middel | laag | volledig |
 
@@ -496,15 +533,18 @@ Wat de SDK je bespaart:
    en een regio dicht bij je gebruikers (bv. *Central EU (Frankfurt)*). Wacht tot het project klaar is.
 2. **Schema aanmaken**
    *SQL Editor* → *New query* → plak `001_favie_zone.sql` → *Run*. Daarna hetzelfde met
-   `002_lock_trigger_function.sql`.
+   `002_lock_trigger_function.sql` en `003_explicit_grants.sql`, in die volgorde.
 3. **Controleren**
-   *Table Editor*: zie je `profiles` en `favorites` met een 🔒 (RLS aan)?
-   *Database → Advisors*: staan er geen waarschuwingen meer?
+   *Table Editor*: staan `profiles` en `favorites` er, **zonder** rode waarschuwing dat RLS uit staat
+   (bv. *Unrestricted*)?
+   *Advisors → Security Advisor*: geen fouten meer? Alleen *Leaked Password Protection Disabled* mag
+   blijven staan: die bescherming kan je pas vanaf het Pro-plan aanzetten.
 4. **Sleutels kopiëren** (details in [9.1 B–D](#b-de-twee-waarden-die-angular-nodig-heeft))
    Kopieer de **Project URL** en de **publishable key** naar `src/environments/environment.ts`.
 5. **E-mailbevestiging uitzetten (sterk aangeraden voor de les)** 📬
    *Authentication → Sign In / Providers → Email* → **Confirm email: OFF** → *Save*.
-   Dan ben je na registratie meteen ingelogd, en vermijd je de mail-limiet en bounces.
+   Dan ben je na registratie meteen ingelogd, en vermijd je de mail-limiet en de fout
+   `Email address not authorized`.
    Let op: dit kan (nog) niet via de MCP-server, dit is een klik in het dashboard.
    Zet het in productie **weer aan**.
 6. **Starten**
@@ -544,19 +584,20 @@ Stap 1 en 4 hierboven zijn de plekken waar beginners het vaakst vastlopen. Hier 
 
 Angular heeft maar **twee** dingen nodig: *waar* je project staat (de URL) en *wie* je bent (de publishable key).
 
-1. **Project URL** — klik bovenaan op **Connect**, of ga naar **Project Settings → Data API**.
-   Ziet eruit als: `https://abcdefghijklmnop.supabase.co`
-   Het stuk `abcdefghijklmnop` is je **project ref** (die heb je ook nodig voor MCP en de CLI).
-2. **Publishable key** — ga naar **Project Settings → API Keys** en kopieer de key die begint met
-   `sb_publishable_...`.
+1. **Project URL** — klik bovenaan in het dashboard op **Connect**.
+   Ziet eruit als: `https://abcdefghijklmnopqrst.supabase.co`
+   Het stuk `abcdefghijklmnopqrst` (20 letters) is je **project ref**. Die heb je ook nodig voor MCP
+   en de CLI, en je ziet hem in de adresbalk: `supabase.com/dashboard/project/<ref>`.
+2. **Publishable key** — staat ook in **Connect**, of ga naar **Project Settings → API Keys** en
+   kopieer de key die begint met `sb_publishable_...`.
 
 Op die pagina zie je **meerdere** sleutels. Welke neem je?
 
 | Sleutel | Ziet eruit als | In Angular? |
 |---|---|---|
 | **Publishable key** | `sb_publishable_...` | ✅ **Deze.** Mag publiek zijn, RLS beschermt de data. |
-| Legacy `anon` key | lange JWT `eyJhbGci...` | ⚠️ Werkt ook (oudere tutorials gebruiken hem), maar kies de publishable key: die kan je los vervangen als hij uitlekt. |
-| **Secret key** / legacy `service_role` | `sb_secret_...` / `eyJ...` | ❌ **Nooit!** Deze negeert RLS: wie hem heeft, kan alle data lezen en wissen. Alleen voor servers. |
+| Legacy `anon` key | lange JWT `eyJhbGci...` | ⚠️ Oudere tutorials gebruiken hem, maar Supabase laat de legacy keys maar werken **tot eind 2026**. Bovendien hangt hij vast aan het JWT-secret van je project; een publishable key kan je apart vervangen. |
+| **Secret key** / legacy `service_role` | `sb_secret_...` / `eyJ...` | ❌ **Nooit!** Deze negeert RLS: wie hem heeft, kan alle data lezen en wissen. Alleen voor servers. (Een `sb_secret_` key geeft in een browser zelfs altijd HTTP 401.) |
 
 #### C. `environment.ts` invullen
 
@@ -573,7 +614,7 @@ export const environment = {
 
 ```ts
 export const environment = {
-  supabaseUrl: 'https://abcdefghijklmnop.supabase.co',
+  supabaseUrl: 'https://abcdefghijklmnopqrst.supabase.co',
   supabaseKey: 'sb_publishable_AbC123...',
 };
 ```
@@ -595,8 +636,9 @@ Let op:
 |---|---|
 | Status **200** | ✅ Verbonden! |
 | `Invalid API key` / status 401 | Key verkeerd gekopieerd, of je gebruikte de key van een ander project |
-| `Failed to fetch` / `ERR_NAME_NOT_RESOLVED` | URL fout (tikfout in de ref, of `http` i.p.v. `https`) |
-| Request blijft hangen / time-out | Project gepauzeerd → **Restore** in het dashboard |
+| `Failed to fetch` / `ERR_NAME_NOT_RESOLVED` | URL fout (meestal een tikfout in de ref) |
+| `42501 permission denied for table ...` | Verbonden, maar `003_explicit_grants.sql` ontbreekt (zie hoofdstuk 5) |
+| Status **540** (*project paused*) | Project gepauzeerd → **Resume project** in het dashboard |
 | Request gaat naar `YOUR-PROJECT-REF` | Je bent vergeten `environment.ts` op te slaan |
 
 > 💡 **Mag dit in git?** De URL en de publishable key: ja, ze zijn sowieso zichtbaar in de browser.
@@ -621,7 +663,8 @@ Daarna past de agent `environment.ts` aan, net zoals jij in stap C. Zie hoofdstu
 ### Wat is MCP?
 
 Het **Model Context Protocol** is een open standaard waarmee een AI-agent (Claude Code,
-Claude Desktop, Cursor, …) veilig met externe tools praat. Supabase biedt een officiële
+Claude Desktop, Cursor, …) op een vaste manier met externe tools praat. Veilig is het pas als jij het
+veilig instelt (zie verder). Supabase biedt een officiële
 **MCP-server**: de agent kan dan zelf projecten aanmaken, SQL-migraties uitvoeren, sleutels
 ophalen, logs lezen en de advisors draaien.
 
@@ -642,6 +685,9 @@ claude mcp add --transport http supabase \
   "https://mcp.supabase.com/mcp?project_ref=<project-ref>&read_only=true"
 ```
 
+Let op: met `project_ref` kan de agent geen projecten meer aanmaken (die tools vallen weg), en met
+`read_only=true` kan hij geen migraties meer uitvoeren. Kies dus per taak.
+
 Controleer in Claude Code met `/mcp` of de server verbonden is. Wil je ook de best practices
 van Supabase voor agents meegeven:
 
@@ -654,14 +700,14 @@ npx skills add supabase/agent-skills
 | MCP-tool | Waarvoor |
 |---|---|
 | `list_organizations`, `list_projects` | Bestaande projecten vinden |
-| `create_project` | Nieuw project (vraagt bevestiging van de kost) |
+| `create_project` | Nieuw project (vraagt eerst bevestiging van de kost via `get_cost`/`confirm_cost`) |
 | `apply_migration` | Schema-wijziging (DDL) uitvoeren en bijhouden |
 | `execute_sql` | Een query draaien (testen, data bekijken) |
 | `list_tables` | Controleren wat er bestaat |
 | `get_project_url`, `get_publishable_keys` | Sleutels voor `environment.ts` |
 | `get_advisors` | Security- en performancecontrole |
 | `generate_typescript_types` | TypeScript-types uit je schema |
-| `get_logs` | Debuggen |
+| `query_logs` (of `get_logs`) | Debuggen: logs van API, Auth, Postgres… |
 
 ### Zo is déze branch gemaakt
 
@@ -673,18 +719,23 @@ Dit project is grotendeels door een agent opgezet, met deze stappen:
 3. `apply_migration` → `001_favie_zone`.
 4. `get_project_url` + `get_publishable_keys` → in `environment.ts`.
 5. `get_advisors(security)` → vond de open trigger-functie → `apply_migration` `002_lock_trigger_function`
-   → advisors opnieuw: **0 waarschuwingen**.
+   → advisors opnieuw: die waarschuwing is weg. Alleen *Leaked Password Protection Disabled* blijft
+   (pas beschikbaar vanaf het Pro-plan).
 6. `execute_sql` met `set local role anon` → bewijs dat RLS werkt.
 7. **Eén handmatige stap:** *Confirm email* uitzetten in het dashboard. De MCP-server kan die
    instelling niet aanpassen, dus de agent vroeg het aan de mens. Goed om te onthouden: een
    agent automatiseert veel, maar niet alles.
 8. In de browser getest (registreren, inloggen, ❤️, verwijderen, uitloggen).
+9. **Na een review tegen de Supabase-docs:** nieuwe projecten krijgen geen automatische grants meer.
+   Dit project nog wel, maar op een nieuw project zou de app `42501 permission denied` geven.
+   Oplossing: `003_explicit_grants.sql`. Goed om te onthouden: ook wat de agent bouwt, check je
+   tegen de actuele documentatie.
 
 ### Voorbeeldprompts
 
 ```text
-Maak een nieuw Supabase-project "cinesearch-dev" in Frankfurt. Voer
-supabase/migrations/001_favie_zone.sql en 002_... uit, zet de URL en publishable key
+Maak een nieuw Supabase-project "cinesearch-dev" in Frankfurt. Voer alle bestanden in
+supabase/migrations/ in volgorde uit, zet de URL en publishable key
 in src/environments/environment.ts en draai daarna de security advisors.
 ```
 
@@ -712,11 +763,19 @@ Bewijs met SQL dat gebruiker A de favorieten van gebruiker B niet kan zien.
 
 ```bash
 npm i -D supabase
+npx supabase init               # maakt supabase/config.toml
 npx supabase login
-npx supabase link --project-ref <project-ref>
-npx supabase db push            # voert supabase/migrations/*.sql uit
-npx supabase gen types typescript --linked > src/app/models/database.types.ts
+npx supabase link --project-ref <project-ref>   # vraagt je databasewachtwoord
+npx supabase db push            # voert de migraties uit die remote nog niet liepen
+npx supabase gen types --lang typescript --linked > src/app/models/database.types.ts
 ```
+
+Goed om te weten:
+- De CLI houdt in de database bij welke migraties al uitgevoerd zijn, en verwacht bestandsnamen
+  met een **tijdstempel**. Maak nieuwe migraties daarom met `npx supabase migration new <naam>`.
+- Dit project werd via MCP opgezet: daar staan de migraties onder een tijdstempel geregistreerd,
+  niet als `001_…`. Kijk dus eerst met `npx supabase migration list` of lokaal en remote overeenkomen.
+  Zo niet, dan herstel je de geschiedenis met `npx supabase migration repair` (zie de docs).
 
 Handig in een CI-pipeline: elke merge op `main` → `db push`.
 
@@ -728,12 +787,14 @@ Handig in een CI-pipeline: elke merge op `main` → `db push`.
 |---|---|---|
 | Na reload altijd naar `/login` | Guard wacht niet op de sessie | `await supabase.ready` |
 | Lijst blijft leeg, geen fout | RLS aan maar geen `select`-policy | Policy toevoegen |
+| `permission denied for table favorites` (42501) | Geen `GRANT` voor de rol (nieuwe projecten) | `003_explicit_grants.sql` uitvoeren |
 | `new row violates row-level security policy` | `with check` faalt (bv. `user_id` meegestuurd van iemand anders) | Laat `user_id` weg; default `auth.uid()` |
 | `duplicate key value ... (23505)` | Film al bewaard | Normaal; netjes tonen |
-| "Email address is invalid" | Testadres op `example.com` | Een echt domein gebruiken |
+| "Email address is invalid" | Testadres op `example.com` (Supabase weigert test-domeinen) | Een echt domein gebruiken |
+| `Email address not authorized` | *Confirm email* aan, en de ingebouwde mailer stuurt alleen naar leden van je organisatie | *Confirm email* uitzetten (les) of eigen SMTP |
 | Na registreren niet ingelogd | *Confirm email* staat aan | Mail bevestigen of uitzetten (les) |
 | `Email rate limit exceeded` | Ingebouwde mailer begrensd | Wachten / eigen SMTP |
-| Project reageert niet | Gratis project gepauzeerd | *Restore* in het dashboard |
+| Status 540, project reageert niet | Gratis project gepauzeerd | *Resume project* in het dashboard |
 
 ---
 
@@ -741,11 +802,13 @@ Handig in een CI-pipeline: elke merge op `main` → `db push`.
 
 1. **Teller** — Toon in de header het aantal favorieten (`computed`).
 2. **Rating** — Voeg een kolom `rating smallint check (rating between 1 and 5)` toe
-   (nieuwe migratie!) en een policy `for update`. Laat de gebruiker sterren geven.
+   (nieuwe migratie!), een policy `for update` en `grant update on public.favorites to authenticated`.
+   Laat de gebruiker sterren geven.
 3. **Profiel** — Lees de naam uit `profiles` in plaats van uit `user_metadata` en maak een
    pagina om hem te wijzigen.
 4. **Realtime** — Open de Favie Zone in twee tabbladen. Gebruik `client.channel(...)` zodat een
-   nieuwe favoriet meteen in beide verschijnt.
+   nieuwe favoriet meteen in beide verschijnt. Tip: een tabel stuurt pas live wijzigingen als je
+   hem toevoegt aan de publicatie: `alter publication supabase_realtime add table public.favorites;`
 5. **Publieke lijst** — Voeg `is_public boolean` toe en een extra `select`-policy zodat anderen
    publieke lijsten mogen zien. Denk goed na over `using`!
 6. **Agent** — Laat een AI-agent oefening 2 uitvoeren via MCP en review zijn migratie vóór je
@@ -759,6 +822,7 @@ Handig in een CI-pipeline: elke merge op `main` → `db push`.
 - [ ] Ik weet waarom de publishable key in de frontend mag, en de secret key nooit.
 - [ ] Ik kan het verschil tussen een **guard** en **RLS** uitleggen.
 - [ ] Ik begrijp `using` vs `with check` en `auth.uid()`.
+- [ ] Ik weet dat een rol eerst een `GRANT` nodig heeft, en dat RLS daarna de rijen filtert.
 - [ ] Ik weet waarom de guard op `supabase.ready` wacht.
 - [ ] Ik kan een tabel + policies toevoegen als migratiebestand.
 - [ ] Ik weet waarom ik "Confirm email" uitzet voor de les en weer aanzet in productie.
