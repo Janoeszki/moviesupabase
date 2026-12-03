@@ -15,6 +15,7 @@ export class SupabaseService {
 
   // Handy derived values for templates and the guard.
   readonly isLoggedIn = computed(() => this.user() !== null);
+  readonly userId = computed(() => this.user()?.id ?? null);
   readonly userName = computed(() => this.user()?.user_metadata?.['name'] ?? '');
 
   // After a page reload the client first has to read the saved session.

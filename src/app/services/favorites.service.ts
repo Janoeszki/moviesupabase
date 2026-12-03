@@ -1,4 +1,4 @@
-import { Injectable, inject, signal } from '@angular/core';
+import { Injectable, effect, inject, signal } from '@angular/core';
 import type { Favorite, MovieSummary } from '../models/movie';
 import { SupabaseService } from './supabase.service';
 
@@ -12,6 +12,18 @@ export class FavoritesService {
   readonly favorites = signal<Favorite[]>([]);
   readonly loading = signal(false);
   readonly error = signal('');
+
+  constructor() {
+    // An effect re-runs whenever a signal it reads changes.
+    // Here: every time somebody logs in or out, (re)load or forget the list.
+    effect(() => {
+      if (this.supabase.userId()) {
+        void this.load();
+      } else {
+        this.clear();
+      }
+    });
+  }
 
   // SELECT * FROM favorites ORDER BY created_at DESC
   async load(): Promise<void> {
