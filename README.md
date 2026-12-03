@@ -36,11 +36,13 @@ private **Favie Zone** (`/favies`), shielded by a route guard and stored in
 Supabase.
 
 1. Create a project on <https://supabase.com> (free tier is fine).
-2. Open **SQL Editor**, paste [`supabase/migrations/001_favie_zone.sql`](supabase/migrations/001_favie_zone.sql) and run it.
-3. Copy **Project URL** and **publishable key** (Project Settings → API Keys)
+2. Open **SQL Editor** and run the files in [`supabase/migrations/`](supabase/migrations/) in order:
+   `001_favie_zone.sql`, `002_lock_trigger_function.sql`, `003_explicit_grants.sql`.
+3. Click **Connect** in the dashboard and copy the **Project URL** and **publishable key**
    into [`src/environments/environment.ts`](src/environments/environment.ts).
-4. Optional for classroom demos: Authentication → Sign In / Providers → Email →
-   turn off **Confirm email**, so new users are logged in right away.
+4. Recommended for classroom demos: Authentication → Sign In / Providers → Email →
+   turn off **Confirm email**. Without custom SMTP, Supabase only sends e-mails to members
+   of your organization, so students could not confirm their address.
 
 The full (Dutch) lesson lives in [`docs/angular-supabase-favie-zone.md`](docs/angular-supabase-favie-zone.md)
 and as an interactive page in `docs/angular-supabase-favie-zone.html`.

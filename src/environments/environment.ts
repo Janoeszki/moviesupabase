@@ -1,5 +1,5 @@
 // Settings for talking to Supabase.
-// Find both values in the Supabase dashboard: Project Settings → API Keys.
+// Find both values in the Supabase dashboard: click "Connect" at the top.
 //
 // Is it safe to put this key in frontend code? YES.
 // The "publishable" key only identifies your project. What a visitor may
