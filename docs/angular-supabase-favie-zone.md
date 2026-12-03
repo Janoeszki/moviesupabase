@@ -666,5 +666,6 @@ Handig in een CI-pipeline: elke merge op `main` → `db push`.
 - [ ] Ik begrijp `using` vs `with check` en `auth.uid()`.
 - [ ] Ik weet waarom de guard op `supabase.ready` wacht.
 - [ ] Ik kan een tabel + policies toevoegen als migratiebestand.
+- [ ] Ik weet waarom ik "Confirm email" uitzet voor de les en weer aanzet in productie.
 - [ ] Ik kan het project manueel én met een agent via MCP opzetten.
 - [ ] Ik kan drie voordelen en drie nadelen van Supabase noemen.
