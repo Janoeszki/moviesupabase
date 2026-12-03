@@ -7,6 +7,6 @@
 // the database (see supabase/migrations/001_favie_zone.sql).
 // ⚠️ NEVER put the "secret" / "service_role" key in an Angular app.
 export const environment = {
-  supabaseUrl: 'https://YOUR-PROJECT-REF.supabase.co',
-  supabaseKey: 'sb_publishable_YOUR_KEY',
+  supabaseUrl: 'https://xjtgdvxaojetttmiagni.supabase.co',
+  supabaseKey: 'sb_publishable_CoTqzEpf6qabZHgbUkebew_T0g8o4aF',
 };
