@@ -1,0 +1,65 @@
+<section class="auth-card">
+  <h1>{{ mode() === 'login' ? 'Welcome back' : 'Create your account' }}</h1>
+  <p class="sub">Log in to open your Favie Zone ❤️</p>
+
+  <!-- Tabs -->
+  <div class="tabs">
+    <button type="button" [class.active]="mode() === 'login'" (click)="switchTo('login')">
+      Log in
+    </button>
+    <button type="button" [class.active]="mode() === 'register'" (click)="switchTo('register')">
+      Register
+    </button>
+  </div>
+
+  <form (submit)="submit($event)">
+    <!-- The name field is only needed when registering. -->
+    @if (mode() === 'register') {
+      <label>
+        Name
+        <input
+          type="text"
+          required
+          autocomplete="name"
+          [value]="name()"
+          (input)="name.set(value($event))"
+        />
+      </label>
+    }
+
+    <label>
+      E-mail address
+      <input
+        type="email"
+        required
+        autocomplete="email"
+        [value]="email()"
+        (input)="email.set(value($event))"
+      />
+    </label>
+
+    <label>
+      Password
+      <input
+        type="password"
+        required
+        minlength="6"
+        autocomplete="current-password"
+        [value]="password()"
+        (input)="password.set(value($event))"
+      />
+    </label>
+
+    @if (message()) {
+      <p class="message">{{ message() }}</p>
+    }
+
+    <button class="submit" type="submit" [disabled]="busy()">
+      @if (busy()) {
+        Please wait…
+      } @else {
+        {{ mode() === 'login' ? 'Log in' : 'Register' }}
+      }
+    </button>
+  </form>
+</section>

@@ -1,0 +1,1144 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Angular × Supabase — van zoekapp naar Favie Zone</title>
+<style>
+  :root {
+    --bg: #0b0d12; --surface: #141821; --surface2: #1b202b; --border: rgba(255,255,255,.08);
+    --text: #f4f6fb; --muted: #98a2b8; --accent: #f5c451; --orange: #ff9e2c; --green: #3ecf8e;
+    --red: #ff7a6b; --purple: #b388ff; --blue: #6cb6ff;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0; color: var(--text); line-height: 1.65;
+    font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background:
+      radial-gradient(1100px 500px at 82% -10%, rgba(124,92,255,.14), transparent 60%),
+      radial-gradient(900px 420px at 8% 0%, rgba(245,196,81,.09), transparent 55%), var(--bg);
+    background-attachment: fixed;
+  }
+  a { color: var(--accent); }
+  code { font-family: "JetBrains Mono", ui-monospace, Menlo, monospace; font-size: .88em;
+         background: var(--surface2); padding: 1px 6px; border-radius: 6px; }
+  pre { position: relative; background: #0f1219; border: 1px solid var(--border); border-radius: 14px;
+        padding: 16px 18px; overflow-x: auto; font-size: .84rem; line-height: 1.55; }
+  pre code { background: none; padding: 0; }
+  .copy { position: absolute; top: 8px; right: 8px; font-size: .72rem; padding: 4px 10px;
+          border-radius: 999px; border: 1px solid var(--border); background: var(--surface);
+          color: var(--muted); cursor: pointer; }
+  .copy:hover { color: var(--text); }
+  .kw { color: var(--purple); } .str { color: var(--green); } .cm { color: #6d7893; font-style: italic; }
+  .fn { color: var(--blue); }
+
+  /* Layout */
+  .layout { display: grid; grid-template-columns: 270px 1fr; max-width: 1240px; margin: 0 auto; }
+  nav.side { position: sticky; top: 0; height: 100vh; overflow-y: auto; padding: 28px 18px;
+             border-right: 1px solid var(--border); }
+  .brand { display: flex; gap: 10px; align-items: center; font-weight: 700; margin-bottom: 22px; }
+  .brand-mark { width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center;
+                background: linear-gradient(135deg, var(--accent), var(--orange)); color: #0b0d12; font-size: .8rem; }
+  .progress { height: 6px; background: var(--surface2); border-radius: 99px; overflow: hidden; margin: 0 0 18px; }
+  .progress span { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--accent), var(--green)); transition: width .3s; }
+  nav.side a { display: block; padding: 7px 10px; border-radius: 10px; color: var(--muted);
+               text-decoration: none; font-size: .88rem; }
+  nav.side a:hover { color: var(--text); background: var(--surface); }
+  nav.side a.active { color: var(--text); background: var(--surface); box-shadow: inset 3px 0 0 var(--accent); }
+  nav.side a.done::after { content: " ✓"; color: var(--green); }
+  main { padding: 36px 44px 120px; min-width: 0; }
+  section { padding: 30px 0 10px; border-bottom: 1px solid var(--border); }
+  .eyebrow { font-size: .72rem; letter-spacing: .16em; text-transform: uppercase; color: var(--accent); margin: 0 0 8px; }
+  h1 { font-size: clamp(2rem, 4.6vw, 3.2rem); line-height: 1.08; letter-spacing: -.035em; margin: 0 0 14px; }
+  h2 { font-size: 1.7rem; letter-spacing: -.02em; margin: 0 0 12px; }
+  h3 { font-size: 1.12rem; margin: 26px 0 8px; }
+  .grad { background: linear-gradient(100deg, #f5c451 10%, #ff8a5c 55%, #b388ff 100%);
+          -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .lead { color: var(--muted); font-size: 1.05rem; max-width: 720px; }
+  .meta { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0; }
+  .chip { font-size: .78rem; padding: 5px 12px; border-radius: 99px; background: var(--surface); border: 1px solid var(--border); color: var(--muted); }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: 20px 22px; margin: 18px 0; }
+  .note { border-left: 4px solid var(--accent); background: rgba(245,196,81,.07); padding: 14px 18px; border-radius: 0 14px 14px 0; margin: 18px 0; }
+  .warn { border-left-color: var(--red); background: rgba(255,122,107,.08); }
+  .ok   { border-left-color: var(--green); background: rgba(62,207,142,.08); }
+  table { width: 100%; border-collapse: collapse; font-size: .9rem; margin: 14px 0; }
+  th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: .8rem; text-transform: uppercase; letter-spacing: .05em; }
+  .btn { font: inherit; font-size: .88rem; padding: 9px 16px; border-radius: 999px; cursor: pointer;
+         border: 1px solid var(--border); background: var(--surface2); color: var(--text); }
+  .btn:hover { border-color: rgba(245,196,81,.6); }
+  .btn.primary { background: linear-gradient(135deg, var(--accent), var(--orange)); color: #0b0d12; border: 0; font-weight: 700; }
+  .btn.on { background: var(--accent); color: #0b0d12; border-color: var(--accent); font-weight: 600; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+
+  /* Tabs */
+  .tabs { display: inline-flex; gap: 4px; padding: 4px; background: var(--surface2); border-radius: 999px; margin: 8px 0 4px; flex-wrap: wrap; }
+  .tabs button { font: inherit; font-size: .86rem; border: 0; background: none; color: var(--muted); padding: 8px 16px; border-radius: 999px; cursor: pointer; }
+  .tabs button.on { background: var(--accent); color: #0b0d12; font-weight: 600; }
+  .tabpane { display: none; } .tabpane.on { display: block; }
+
+  /* Architecture animation */
+  .arch { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 18px 0; }
+  .node { background: var(--surface2); border: 1px solid var(--border); border-radius: 14px; padding: 14px; text-align: center; transition: all .25s; }
+  .node b { display: block; font-size: .95rem; } .node small { color: var(--muted); font-size: .76rem; }
+  .node.lit { border-color: var(--accent); box-shadow: 0 0 0 4px rgba(245,196,81,.15); transform: translateY(-3px); }
+  .log { font-family: ui-monospace, Menlo, monospace; font-size: .8rem; background: #0f1219; border-radius: 12px; padding: 12px 14px; min-height: 110px; border: 1px solid var(--border); white-space: pre-wrap; }
+
+  /* Simulators */
+  .sim-out { margin-top: 14px; padding: 14px 16px; border-radius: 14px; background: #0f1219; border: 1px solid var(--border); }
+  .pill { display: inline-block; padding: 2px 10px; border-radius: 99px; font-size: .78rem; font-weight: 600; }
+  .pill.g { background: rgba(62,207,142,.15); color: var(--green); }
+  .pill.r { background: rgba(255,122,107,.15); color: var(--red); }
+  .pill.y { background: rgba(245,196,81,.15); color: var(--accent); }
+  tr.hidden-row td { opacity: .18; text-decoration: line-through; }
+  tr.shown-row td { background: rgba(62,207,142,.06); }
+  .timeline { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
+  .step { font-size: .78rem; padding: 6px 10px; border-radius: 10px; background: var(--surface2); color: var(--muted); }
+  .step.lit { background: rgba(245,196,81,.18); color: var(--text); }
+
+  /* Pros / cons */
+  .pc { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .pc details { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 12px 16px; margin-bottom: 8px; }
+  .pc summary { cursor: pointer; font-weight: 600; }
+  .pc details p { color: var(--muted); margin: 8px 0 0; font-size: .92rem; }
+
+  /* Quiz */
+  .q { margin: 18px 0; } .q p { font-weight: 600; margin: 0 0 8px; }
+  .q button { display: block; width: 100%; text-align: left; margin: 6px 0; font: inherit; font-size: .92rem;
+              padding: 10px 14px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface2); color: var(--text); cursor: pointer; }
+  .q button.right { border-color: var(--green); background: rgba(62,207,142,.12); }
+  .q button.wrong { border-color: var(--red); background: rgba(255,122,107,.12); }
+  .q .why { display: none; color: var(--muted); font-size: .88rem; margin-top: 6px; }
+  .q.answered .why { display: block; }
+
+  /* Checklist */
+  .check label { display: flex; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border); cursor: pointer; }
+  .check input { accent-color: var(--green); width: 18px; height: 18px; margin-top: 3px; }
+
+  .steps-list { counter-reset: s; list-style: none; padding: 0; }
+  .steps-list > li { counter-increment: s; position: relative; padding: 0 0 18px 48px; }
+  .steps-list > li::before { content: counter(s); position: absolute; left: 0; top: 0; width: 32px; height: 32px; border-radius: 10px;
+     display: grid; place-items: center; background: var(--surface2); color: var(--accent); font-weight: 700; }
+
+  @media (max-width: 900px) {
+    .layout { grid-template-columns: 1fr; }
+    nav.side { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--border); }
+    main { padding: 24px 18px 80px; }
+    .arch, .grid2, .pc { grid-template-columns: 1fr 1fr; }
+  }
+  @media (max-width: 560px) { .arch, .grid2, .pc { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="layout">
+
+<!-- ============ SIDEBAR ============ -->
+<nav class="side" id="toc">
+  <div class="brand"><span class="brand-mark">▶</span> Cine<span style="color:var(--accent)">Search</span> × Supabase</div>
+  <div class="progress" title="Voortgang"><span id="progressBar"></span></div>
+  <a href="#intro">0. Start</a>
+  <a href="#wat">1. Wat bouwen we?</a>
+  <a href="#supabase">2. Wat is Supabase?</a>
+  <a href="#architectuur">3. Architectuur</a>
+  <a href="#schema">4. Het datamodel</a>
+  <a href="#rls">5. Row Level Security</a>
+  <a href="#angular">6. Angular stap voor stap</a>
+  <a href="#guard">7. De guard</a>
+  <a href="#sdk">8. Onder de motorkap</a>
+  <a href="#proscons">9. Use cases & afweging</a>
+  <a href="#manueel">10. Manueel opzetten</a>
+  <a href="#sleutels">10b. Project & sleutels</a>
+  <a href="#agent">11. Agent & MCP</a>
+  <a href="#fouten">12. Veelgemaakte fouten</a>
+  <a href="#quiz">13. Test jezelf</a>
+  <a href="#oefeningen">14. Oefeningen & checklist</a>
+</nav>
+
+<main>
+
+<!-- ============ 0. INTRO ============ -->
+<section id="intro">
+  <p class="eyebrow">Angular 22 · Supabase · signals</p>
+  <h1>Van zoekapp naar<br /><span class="grad">Favie Zone ❤️</span></h1>
+  <p class="lead">
+    CineSearch zoekt films, maar vergeet alles bij een reload. In deze les geven we de app
+    <b>gebruikers</b>, een <b>afgeschermde pagina</b> en een echte <b>clouddatabase</b>.
+    Alles met zo weinig en zo eenvoudige code als mogelijk.
+  </p>
+  <div class="meta">
+    <span class="chip">⏱ ± 2–3 uur</span>
+    <span class="chip">🧠 Voorkennis: componenten, signals, services</span>
+    <span class="chip">🌿 branch: feat/supabase-integration</span>
+    <span class="chip">📄 Markdown-versie: angular-supabase-favie-zone.md</span>
+  </div>
+  <div class="note">
+    <b>Tip:</b> elke stap is één kleine commit. Open een terminal naast deze pagina en volg mee met
+    <code>git log --oneline</code> en <code>git show &lt;hash&gt;</code>.
+  </div>
+</section>
+
+<!-- ============ 1. WAT ============ -->
+<section id="wat">
+  <p class="eyebrow">Hoofdstuk 1</p>
+  <h2>Wat bouwen we?</h2>
+  <table>
+    <tr><th>Functie</th><th>Waar in de code</th></tr>
+    <tr><td>Registreren met naam, e-mail, wachtwoord</td><td><code>pages/login</code> + <code>SupabaseService.register()</code></td></tr>
+    <tr><td>Inloggen / uitloggen</td><td><code>pages/login</code>, header in <code>app.html</code></td></tr>
+    <tr><td>Een <b>guard</b> die <code>/favies</code> afschermt</td><td><code>guards/auth.guard.ts</code></td></tr>
+    <tr><td>❤️ "Add to Favie Zone" in de filmdetails</td><td><code>components/movie-details</code></td></tr>
+    <tr><td>De Favie Zone: lijst + verwijderen</td><td><code>pages/favie-zone</code> + <code>FavoritesService</code></td></tr>
+    <tr><td>Opslag in Postgres bij Supabase</td><td><code>supabase/migrations/*.sql</code></td></tr>
+  </table>
+</section>
+
+<!-- ============ 2. SUPABASE ============ -->
+<section id="supabase">
+  <p class="eyebrow">Hoofdstuk 2</p>
+  <h2>Wat is Supabase?</h2>
+  <p>Een <b>Backend-as-a-Service</b>: een volledige backend zonder dat je zelf een server schrijft.
+  Het hart is één echte <b>PostgreSQL</b>-database. Klik op een bouwsteen:</p>
+  <div class="row" id="blocks">
+    <button class="btn on" data-b="db">🗄️ Database</button>
+    <button class="btn" data-b="auth">🔑 Auth</button>
+    <button class="btn" data-b="api">⚡ Auto-API</button>
+    <button class="btn" data-b="rls">🔒 RLS</button>
+    <button class="btn" data-b="storage">📦 Storage</button>
+    <button class="btn" data-b="realtime">📡 Realtime</button>
+    <button class="btn" data-b="edge">🧩 Edge Functions</button>
+  </div>
+  <div class="sim-out" id="blockOut"></div>
+  <div class="note">💡 <b>Kernidee:</b> bij een klassieke app controleert jouw eigen backend wie wat mag.
+  Bij Supabase praat de browser <b>rechtstreeks</b> met de database-API, en de <b>database zelf</b> controleert de regels.</div>
+</section>
+
+<!-- ============ 3. ARCHITECTUUR ============ -->
+<section id="architectuur">
+  <p class="eyebrow">Hoofdstuk 3</p>
+  <h2>De grote lijnen</h2>
+  <p>Wat gebeurt er als je op ❤️ klikt? Druk op <b>Speel af</b>.</p>
+  <div class="arch">
+    <div class="node" id="n0"><b>Component</b><small>movie-details</small></div>
+    <div class="node" id="n1"><b>FavoritesService</b><small>add(movie)</small></div>
+    <div class="node" id="n2"><b>supabase-js</b><small>HTTPS + JWT</small></div>
+    <div class="node" id="n3"><b>Postgres</b><small>RLS + constraints</small></div>
+  </div>
+  <div class="row"><button class="btn primary" id="playArch">▶ Speel af</button>
+    <button class="btn" id="playArchDup">▶ Zelfde film nog eens</button></div>
+  <div class="log" id="archLog">Klaar om af te spelen…</div>
+  <h3>Drie Angular-concepten dragen alles</h3>
+  <div class="grid2">
+    <div class="card"><b>1. Eén service per taak</b><p style="color:var(--muted)"><code>SupabaseService</code> = verbinding + wie is ingelogd.
+      <code>FavoritesService</code> = de favorieten. Componenten blijven eenvoudig.</p></div>
+    <div class="card"><b>2. Signals voor de staat</b><p style="color:var(--muted)"><code>user</code> is een signal. Log je in of uit, dan passen
+      header, guard en lijst zich vanzelf aan.</p></div>
+    <div class="card"><b>3. Router + guard</b><p style="color:var(--muted)">De router koppelt een URL aan een pagina; de guard beslist vooraf of die pagina open mag.</p></div>
+    <div class="card"><b>4. Database = poortwachter</b><p style="color:var(--muted)">De echte beveiliging zit niet in Angular, maar in RLS-policies in Postgres.</p></div>
+  </div>
+</section>
+
+<!-- ============ 4. SCHEMA ============ -->
+<section id="schema">
+  <p class="eyebrow">Hoofdstuk 4</p>
+  <h2>Het datamodel (schema)</h2>
+  <p>Bestand: <code>supabase/migrations/001_favie_zone.sql</code>. Beweeg over een tabel voor uitleg.</p>
+  <svg viewBox="0 0 860 300" width="100%" style="max-width:860px;display:block;margin:10px 0" role="img" aria-label="ER-diagram">
+    <defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#98a2b8"/></marker></defs>
+    <g class="ent" data-info="auth.users wordt volledig door Supabase Auth beheerd. Wachtwoorden staan er gehasht in. Daar schrijf je nooit zelf in.">
+      <rect x="10" y="80" width="230" height="140" rx="14" fill="#1b202b" stroke="#6cb6ff"/>
+      <text x="26" y="108" fill="#6cb6ff" font-weight="700" font-size="15">auth.users</text>
+      <text x="26" y="136" fill="#f4f6fb" font-size="13">🔑 id  uuid</text>
+      <text x="26" y="158" fill="#98a2b8" font-size="13">email  text</text>
+      <text x="26" y="180" fill="#98a2b8" font-size="13">raw_user_meta_data  jsonb</text>
+      <text x="26" y="202" fill="#6d7893" font-size="11">(beheerd door Supabase)</text>
+    </g>
+    <g class="ent" data-info="profiles: 1-op-1 met auth.users. De primaire sleutel ís de user-id. De trigger vult name in vanuit de metadata van signUp().">
+      <rect x="370" y="10" width="230" height="120" rx="14" fill="#1b202b" stroke="#f5c451"/>
+      <text x="386" y="38" fill="#f5c451" font-weight="700" font-size="15">public.profiles 🔒</text>
+      <text x="386" y="64" fill="#f4f6fb" font-size="13">🔑 id  uuid  → auth.users</text>
+      <text x="386" y="86" fill="#98a2b8" font-size="13">name  text</text>
+      <text x="386" y="108" fill="#98a2b8" font-size="13">created_at  timestamptz</text>
+    </g>
+    <g class="ent" data-info="favorites: 1-op-veel. user_id krijgt automatisch auth.uid(). unique(user_id, imdb_id) voorkomt dubbels. Titel/jaar/poster worden bewust gekopieerd (denormalisatie).">
+      <rect x="370" y="150" width="290" height="145" rx="14" fill="#1b202b" stroke="#3ecf8e"/>
+      <text x="386" y="178" fill="#3ecf8e" font-weight="700" font-size="15">public.favorites 🔒</text>
+      <text x="386" y="202" fill="#f4f6fb" font-size="13">🔑 id  bigint identity</text>
+      <text x="386" y="222" fill="#f4f6fb" font-size="13">user_id  uuid = auth.uid()</text>
+      <text x="386" y="242" fill="#98a2b8" font-size="13">imdb_id · title · year · poster</text>
+      <text x="386" y="262" fill="#98a2b8" font-size="13">created_at</text>
+      <text x="386" y="284" fill="#b388ff" font-size="12">unique (user_id, imdb_id)</text>
+    </g>
+    <path d="M240 130 L370 70" stroke="#98a2b8" stroke-width="2" fill="none" marker-end="url(#arr)"/>
+    <text x="268" y="88" fill="#98a2b8" font-size="12">1 — 1</text>
+    <path d="M240 170 L370 222" stroke="#98a2b8" stroke-width="2" fill="none" marker-end="url(#arr)"/>
+    <text x="270" y="214" fill="#98a2b8" font-size="12">1 — n</text>
+    <text x="690" y="70" fill="#98a2b8" font-size="12">⚙️ trigger</text>
+    <text x="690" y="88" fill="#6d7893" font-size="11">handle_new_user()</text>
+    <text x="690" y="106" fill="#6d7893" font-size="11">maakt profiel aan</text>
+  </svg>
+  <div class="sim-out" id="entInfo">👆 Beweeg of tik op een tabel.</div>
+
+  <h3>Waarom zo?</h3>
+  <ul>
+    <li><b><code>default auth.uid()</code></b>: de database vult zelf in wie er ingelogd is. De app stuurt nooit een user-id mee, dus niemand kan zich als iemand anders voordoen.</li>
+    <li><b><code>unique (user_id, imdb_id)</code></b>: de database bewaakt dat je een film maar één keer bewaart, niet de frontend.</li>
+    <li><b><code>on delete cascade</code></b>: verwijder je een gebruiker, dan verdwijnen zijn profiel en favorieten mee.</li>
+  </ul>
+
+  <h3>De trigger</h3>
+<pre><code><span class="kw">create function</span> public.<span class="fn">handle_new_user</span>() <span class="kw">returns trigger</span>
+<span class="kw">language</span> plpgsql <span class="kw">security definer set</span> search_path = <span class="str">''</span> <span class="kw">as</span> $$
+<span class="kw">begin</span>
+  <span class="kw">insert into</span> public.profiles (id, name)
+  <span class="kw">values</span> (new.id, coalesce(new.raw_user_meta_data ->> <span class="str">'name'</span>, <span class="str">'Movie fan'</span>));
+  <span class="kw">return</span> new;
+<span class="kw">end</span>; $$;
+
+<span class="kw">create trigger</span> on_auth_user_created
+  <span class="kw">after insert on</span> auth.users
+  <span class="kw">for each row execute function</span> public.<span class="fn">handle_new_user</span>();</code></pre>
+  <div class="note warn">⚠️ Faalt de trigger (bv. een tikfout in een kolomnaam), dan <b>mislukt de registratie zelf</b>. Test hem goed.</div>
+  <div class="note ok">🔍 <b>Bonusles uit de praktijk:</b> de Supabase <i>Security Advisor</i> zag dat <code>anon</code> en <code>authenticated</code>
+  deze functie mochten uitvoeren. Standaard mogen zij dat bij elke nieuwe functie in <code>public</code>, via <code>POST /rest/v1/rpc/&lt;naam&gt;</code>.
+  Een <code>security definer</code>-functie draait met de rechten van haar eigenaar en omzeilt zo RLS. (Een triggerfunctie zelf aanroepen lukt
+  in de praktijk niet, maar het principe blijft: geef nooit meer rechten dan nodig.) Oplossing: <code>002_lock_trigger_function.sql</code> met
+  <code>revoke execute … from public, anon, authenticated;</code>. De trigger blijft werken: die heeft dat recht niet nodig.
+  Draai de advisors na <b>elke</b> schemawijziging.</div>
+</section>
+
+<!-- ============ 5. RLS ============ -->
+<section id="rls">
+  <p class="eyebrow">Hoofdstuk 5</p>
+  <h2>Row Level Security: de echte beveiliging</h2>
+  <p>De publishable key staat gewoon in de browser. Dat mag, want <b>RLS</b> bepaalt wat iemand met die sleutel mag.
+  Probeer het: kies wie de query stuurt en zet RLS aan of uit.</p>
+
+  <div class="card">
+    <div class="row">
+      <span style="color:var(--muted);font-size:.85rem">Wie vraagt?</span>
+      <div class="tabs" id="rlsWho">
+        <button class="on" data-who="A">👩 Student A</button>
+        <button data-who="B">🧑 Student B</button>
+        <button data-who="anon">👻 Niet ingelogd</button>
+      </div>
+      <div class="tabs" id="rlsToggle">
+        <button class="on" data-rls="on">🔒 RLS aan</button>
+        <button data-rls="off">🔓 RLS uit</button>
+      </div>
+    </div>
+<pre style="margin:12px 0"><code id="rlsSql"></code></pre>
+    <table id="rlsTable">
+      <thead><tr><th>id</th><th>user_id</th><th>title</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <div id="rlsVerdict"></div>
+  </div>
+
+<pre><code><span class="kw">alter table</span> public.favorites <span class="kw">enable row level security</span>;
+
+<span class="kw">create policy</span> <span class="str">"Read own favorites"</span> <span class="kw">on</span> public.favorites
+  <span class="kw">for select to</span> authenticated
+  <span class="kw">using</span> ((<span class="kw">select</span> auth.uid()) = user_id);
+
+<span class="kw">create policy</span> <span class="str">"Add own favorites"</span> <span class="kw">on</span> public.favorites
+  <span class="kw">for insert to</span> authenticated
+  <span class="kw">with check</span> ((<span class="kw">select</span> auth.uid()) = user_id);</code></pre>
+
+  <table>
+    <tr><th>Woord</th><th>Betekenis</th></tr>
+    <tr><td><code>enable row level security</code></td><td>Vanaf nu is <b>alles verboden</b>, tenzij een policy het toelaat</td></tr>
+    <tr><td><code>to authenticated</code></td><td>Alleen voor ingelogde gebruikers</td></tr>
+    <tr><td><code>using (…)</code></td><td>Welke <b>bestaande</b> rijen je mag zien, wijzigen of verwijderen</td></tr>
+    <tr><td><code>with check (…)</code></td><td>Aan welke voorwaarde een <b>nieuwe</b> rij moet voldoen</td></tr>
+    <tr><td><code>auth.uid()</code></td><td>De id van wie de request stuurt (uit de JWT)</td></tr>
+  </table>
+  <div class="note warn">⚠️ <b>Guard ≠ beveiliging.</b> De guard verbergt alleen een pagina. Met de DevTools kan iedereen de API
+  rechtstreeks aanspreken. Zonder RLS zie je dan de data van <i>iedereen</i>.</div>
+
+  <h3>Twee lagen: eerst <code>GRANT</code>, dan RLS</h3>
+  <table>
+    <tr><th>Laag</th><th>Vraag</th><th>Bestand</th></tr>
+    <tr><td>1. <code>GRANT</code></td><td>Mag deze <b>rol</b> (<code>anon</code>, <code>authenticated</code>) de tabel überhaupt aanraken?</td><td><code>003_explicit_grants.sql</code></td></tr>
+    <tr><td>2. RLS-policy</td><td>Welke <b>rijen</b> mag deze gebruiker zien of wijzigen?</td><td><code>001_favie_zone.sql</code></td></tr>
+  </table>
+<pre><code><span class="kw">grant select, insert, delete on</span> public.favorites <span class="kw">to</span> authenticated;
+<span class="kw">grant select, update         on</span> public.profiles  <span class="kw">to</span> authenticated;</code></pre>
+  <div class="note">📅 <b>Nieuw sinds 2026:</b> vroeger kreeg elke nieuwe tabel in <code>public</code> automatisch alle rechten voor
+  <code>anon</code> en <code>authenticated</code>. Nieuwe Supabase-projecten doen dat <b>niet meer</b>. Zonder <code>GRANT</code> krijg je
+  <code>42501 permission denied for table favorites</code>. Zet de grants daarom altijd in dezelfde migratie als je RLS
+  (hier apart in <code>003</code>, omdat <code>001</code> al uitgevoerd was). <code>anon</code> krijgt bij ons niets.</div>
+  <p>Zelf testen in de SQL Editor:</p>
+<pre><code><span class="kw">begin</span>;
+  <span class="kw">set local role</span> anon;
+  <span class="kw">select</span> count(*) <span class="kw">from</span> public.favorites;
+<span class="kw">rollback</span>;</code></pre>
+  <p>Krijg je <code>0</code> (ouder project: grant wel, RLS filtert alles weg) of <code>permission denied</code>
+  (geen grant voor <code>anon</code>)? Allebei betekenen ze: beveiligd.</p>
+</section>
+
+<!-- ============ 6. ANGULAR ============ -->
+<section id="angular">
+  <p class="eyebrow">Hoofdstuk 6</p>
+  <h2>Angular, stap voor stap</h2>
+  <p>Klik door de stappen. Elke stap is een commit op de branch.</p>
+  <div class="tabs" id="stepTabs">
+    <button class="on" data-t="s1">1 · SDK</button>
+    <button data-t="s2">2 · Service</button>
+    <button data-t="s3">3 · Router</button>
+    <button data-t="s4">4 · Login</button>
+    <button data-t="s5">5 · Favorites</button>
+    <button data-t="s6">6 · ❤️ knop</button>
+    <button data-t="s7">7 · Zone + header</button>
+  </div>
+
+  <div class="tabpane on" id="s1">
+    <h3>SDK en sleutels <span class="chip">bc40d58</span></h3>
+<pre><code>npm i @supabase/supabase-js</code></pre>
+<pre><code><span class="cm">// src/environments/environment.ts</span>
+<span class="kw">export const</span> environment = {
+  supabaseUrl: <span class="str">'https://&lt;project-ref&gt;.supabase.co'</span>,
+  supabaseKey: <span class="str">'sb_publishable_...'</span>, <span class="cm">// publiek: RLS beschermt de data</span>
+};</code></pre>
+    <div class="note warn">⚠️ Zet <b>nooit</b> de <code>secret</code>/<code>service_role</code>-key in een frontend: die negeert RLS volledig.
+    (Een nieuwe <code>sb_secret_</code>-key weigert Supabase zelfs vanuit een browser met HTTP 401, de oude <code>service_role</code>-key niet.)</div>
+  </div>
+
+  <div class="tabpane" id="s2">
+    <h3><code>SupabaseService</code> <span class="chip">ed676d7</span></h3>
+<pre><code>@<span class="fn">Injectable</span>({ providedIn: <span class="str">'root'</span> })
+<span class="kw">export class</span> SupabaseService {
+  <span class="kw">readonly</span> client = <span class="fn">createClient</span>(environment.supabaseUrl, environment.supabaseKey);
+
+  <span class="kw">readonly</span> user = <span class="fn">signal</span>&lt;User | <span class="kw">null</span>&gt;(<span class="kw">null</span>);
+  <span class="kw">readonly</span> isLoggedIn = <span class="fn">computed</span>(() => <span class="kw">this</span>.user() !== <span class="kw">null</span>);
+  <span class="kw">readonly</span> userId = <span class="fn">computed</span>(() => <span class="kw">this</span>.user()?.id ?? <span class="kw">null</span>);  <span class="cm">// toegevoegd in stap 5</span>
+  <span class="kw">readonly</span> ready: Promise&lt;<span class="kw">void</span>&gt;;
+
+  <span class="kw">constructor</span>() {
+    <span class="cm">// 1. Sessie van een vorig bezoek inlezen (localStorage)</span>
+    <span class="kw">this</span>.ready = <span class="kw">this</span>.client.auth.<span class="fn">getSession</span>().<span class="fn">then</span>(({ data }) => {
+      <span class="kw">this</span>.user.<span class="fn">set</span>(data.session?.user ?? <span class="kw">null</span>);
+    });
+    <span class="cm">// 2. Bij elke login / logout / token-refresh het signal bijwerken</span>
+    <span class="kw">this</span>.client.auth.<span class="fn">onAuthStateChange</span>((_event, session) => {
+      <span class="kw">this</span>.user.<span class="fn">set</span>(session?.user ?? <span class="kw">null</span>);
+    });
+  }
+
+  <span class="kw">async</span> <span class="fn">register</span>(name: string, email: string, password: string) {
+    <span class="kw">const</span> { data, error } = <span class="kw">await this</span>.client.auth.<span class="fn">signUp</span>({
+      email, password, options: { data: { name } },  <span class="cm">// naam → metadata → trigger</span>
+    });
+    <span class="kw">if</span> (error) <span class="kw">return</span> error.message;
+    <span class="kw">if</span> (!data.session) <span class="kw">return</span> <span class="str">'Check your mailbox…'</span>;  <span class="cm">// Confirm email staat aan</span>
+    <span class="kw">return</span> <span class="str">''</span>;
+  }
+}</code></pre>
+    <p>De methodes geven <code>''</code> (oké) of een foutmelding terug. Zo blijft de component simpel.</p>
+  </div>
+
+  <div class="tabpane" id="s3">
+    <h3>Router <span class="chip">28d4a89</span></h3>
+<pre><code><span class="kw">export const</span> routes: Routes = [
+  { path: <span class="str">''</span>, component: Home },
+  { path: <span class="str">'login'</span>, component: Login },
+  { path: <span class="str">'favies'</span>, component: FavieZone, canActivate: [authGuard] }, <span class="cm">// 🛡️</span>
+  { path: <span class="str">'**'</span>, redirectTo: <span class="str">''</span> },
+];
+
+<span class="cm">// app.config.ts</span>
+providers: [<span class="fn">provideBrowserGlobalErrorListeners</span>(), <span class="fn">provideRouter</span>(routes)]</code></pre>
+    <p>De hero verhuisde naar een <code>Home</code>-pagina; <code>app.html</code> heeft nu een <code>&lt;router-outlet /&gt;</code>.</p>
+  </div>
+
+  <div class="tabpane" id="s4">
+    <h3>Login- en registreerpagina <span class="chip">bce53bc</span></h3>
+    <div class="note">📬 <b>Belangrijk vóór je test: zet "Confirm email" uit.</b><br />
+      Standaard stuurt Supabase een bevestigingsmail en ben je <b>niet</b> meteen ingelogd. Zonder eigen SMTP-server stuurt de
+      ingebouwde mailer bovendien <b>alleen naar leden van je Supabase-organisatie</b>: een student met een ander adres krijgt
+      <code>Email address not authorized</code>. En het zijn maar enkele mails per uur.<br />
+      <b>Dashboard → Authentication → Sign In / Providers → Email → Confirm email: OFF → Save.</b><br />
+      In productie zet je dit <b>weer aan</b>, met eigen SMTP.</div>
+<pre><code>&lt;input type=<span class="str">"email"</span> [value]=<span class="str">"email()"</span> (input)=<span class="str">"email.set(value($event))"</span> /&gt;</code></pre>
+<pre><code><span class="kw">async</span> <span class="fn">submit</span>(event: Event) {
+  event.<span class="fn">preventDefault</span>();                     <span class="cm">// geen page reload</span>
+  <span class="kw">const</span> problem = <span class="kw">this</span>.mode() === <span class="str">'login'</span>
+    ? <span class="kw">await this</span>.supabase.<span class="fn">login</span>(<span class="kw">this</span>.email(), <span class="kw">this</span>.password())
+    : <span class="kw">await this</span>.supabase.<span class="fn">register</span>(<span class="kw">this</span>.name(), <span class="kw">this</span>.email(), <span class="kw">this</span>.password());
+  <span class="kw">if</span> (problem) <span class="kw">return this</span>.message.<span class="fn">set</span>(problem);
+  <span class="kw">this</span>.router.<span class="fn">navigate</span>([<span class="str">'/favies'</span>]);
+}</code></pre>
+  </div>
+
+  <div class="tabpane" id="s5">
+    <h3><code>FavoritesService</code> <span class="chip">350a5e8</span> <span class="chip">ef48637</span></h3>
+    <p>De SDK leest bijna als SQL. Klik op een methode:</p>
+    <div class="row" id="sqlMap">
+      <button class="btn on" data-m="load">load()</button>
+      <button class="btn" data-m="add">add(movie)</button>
+      <button class="btn" data-m="remove">remove(id)</button>
+    </div>
+    <div class="grid2" style="margin-top:12px">
+      <div><small style="color:var(--muted)">TypeScript (supabase-js)</small><pre><code id="sqlTs"></code></pre></div>
+      <div><small style="color:var(--muted)">Wat Postgres uitvoert</small><pre><code id="sqlPg"></code></pre></div>
+    </div>
+    <p>Merk op: <b>geen <code>user_id</code>, geen <code>where user_id = …</code></b>. De default en RLS doen dat werk.
+    Foutcode <code>23505</code> = <i>unique violation</i> → "Already in your Favie Zone."</p>
+<pre><code><span class="cm">// Automatisch (her)laden bij in- en uitloggen</span>
+<span class="kw">constructor</span>() {
+  <span class="fn">effect</span>(() => {
+    <span class="kw">if</span> (<span class="kw">this</span>.supabase.userId()) <span class="kw">void this</span>.<span class="fn">load</span>();
+    <span class="kw">else this</span>.<span class="fn">clear</span>();
+  });
+}</code></pre>
+    <p><code>userId</code> is een <code>computed</code> string: een token-refresh maakt een nieuw user-object met dezelfde id,
+    dus het effect draait niet onnodig opnieuw.</p>
+  </div>
+
+  <div class="tabpane" id="s6">
+    <h3>❤️ in de filmdetails <span class="chip">17c9ef5</span></h3>
+<pre><code><span class="kw">async</span> <span class="fn">toggleFavorite</span>(movie: MovieSummary) {
+  <span class="kw">if</span> (!<span class="kw">this</span>.supabase.isLoggedIn()) {      <span class="cm">// niet ingelogd → eerst inloggen</span>
+    <span class="kw">this</span>.omdb.<span class="fn">closeDetails</span>();
+    <span class="kw">return this</span>.router.<span class="fn">navigate</span>([<span class="str">'/login'</span>]);
+  }
+  <span class="kw">this</span>.favorites.<span class="fn">isFavorite</span>(movie.imdbID)
+    ? <span class="kw">await this</span>.favorites.<span class="fn">remove</span>(movie.imdbID)
+    : <span class="kw">await this</span>.favorites.<span class="fn">add</span>(movie);
+}</code></pre>
+  </div>
+
+  <div class="tabpane" id="s7">
+    <h3>Favie Zone <span class="chip">ee0561f</span> en header <span class="chip">bdf3223</span></h3>
+    <p>De pagina toont <code>favorites.favorites()</code> met <code>@for</code>, een lege staat en een <i>Remove</i>-knop.
+    De header leest <code>supabase.isLoggedIn()</code>: "Hi, naam" + <i>Log out</i>, of <i>Log in</i>.
+    Na uitloggen sturen we je naar <code>/</code>.</p>
+<pre><code>@<span class="kw">if</span> (supabase.isLoggedIn()) {
+  &lt;span&gt;Hi, {{ supabase.userName() }}&lt;/span&gt;
+  &lt;button (click)=<span class="str">"logout()"</span>&gt;Log out&lt;/button&gt;
+} @<span class="kw">else</span> {
+  &lt;a routerLink=<span class="str">"/login"</span>&gt;Log in&lt;/a&gt;
+}</code></pre>
+  </div>
+</section>
+
+<!-- ============ 7. GUARD ============ -->
+<section id="guard">
+  <p class="eyebrow">Hoofdstuk 7</p>
+  <h2>De guard: simulator</h2>
+<pre><code><span class="kw">export const</span> authGuard: CanActivateFn = <span class="kw">async</span> () => {
+  <span class="kw">const</span> supabase = <span class="fn">inject</span>(SupabaseService);
+  <span class="kw">const</span> router = <span class="fn">inject</span>(Router);
+
+  <span class="kw">await</span> supabase.ready;                <span class="cm">// ⏳ wacht tot de sessie ingelezen is!</span>
+
+  <span class="kw">if</span> (supabase.<span class="fn">isLoggedIn</span>()) <span class="kw">return true</span>;
+  <span class="kw">return</span> router.<span class="fn">createUrlTree</span>([<span class="str">'/login'</span>]);
+};</code></pre>
+  <div class="card">
+    <p style="margin-top:0">Stel de situatie in en surf naar <code>/favies</code>:</p>
+    <div class="row">
+      <div class="tabs" id="gLogged"><button class="on" data-v="yes">✅ Ingelogd (sessie in localStorage)</button><button data-v="no">❌ Niet ingelogd</button></div>
+      <div class="tabs" id="gAwait"><button class="on" data-v="yes">⏳ met <code>await ready</code></button><button data-v="no">⚡ zonder await</button></div>
+    </div>
+    <div class="row" style="margin-top:10px"><button class="btn primary" id="gGo">🔄 Herlaad /favies</button></div>
+    <div class="timeline" id="gTimeline"></div>
+    <div class="sim-out" id="gOut">Druk op de knop.</div>
+  </div>
+  <div class="note">Een guard is gewoon een <b>functie</b> die <code>true</code> (doorgaan) of een <code>UrlTree</code> (omleiden) teruggeeft.
+  Zonder <code>await supabase.ready</code> krijg je dé klassieke bug: na een reload word je als ingelogde gebruiker toch naar <code>/login</code> gestuurd.</div>
+</section>
+
+<!-- ============ 8. SDK ============ -->
+<section id="sdk">
+  <p class="eyebrow">Hoofdstuk 8</p>
+  <h2>Wat doet de SDK onder de motorkap?</h2>
+  <p><code>supabase-js</code> is eigenlijk <code>fetch</code> met handige extra's:</p>
+<pre><code><span class="cm"># Inloggen</span>
+POST https://&lt;ref&gt;.supabase.co/auth/v1/token?grant_type=password
+apikey: sb_publishable_...
+{ "email": "...", "password": "..." }
+→ { "access_token": "eyJ...", "refresh_token": "...", "user": {...} }
+
+<span class="cm"># Favorieten ophalen</span>
+GET https://&lt;ref&gt;.supabase.co/rest/v1/favorites?select=*&amp;order=created_at.desc
+apikey: sb_publishable_...
+Authorization: Bearer eyJ...     <span class="cm">← de JWT: daaruit haalt Postgres auth.uid()</span></code></pre>
+  <ul>
+    <li>tokens <b>bewaren</b> in localStorage en terugzetten na een reload;</li>
+    <li>de access token <b>verversen</b> voor hij vervalt;</li>
+    <li>de juiste <b>headers</b> bij elke request;</li>
+    <li>query-opbouw (<code>.eq()</code>, <code>.order()</code>) en nette <code>{ data, error }</code>-antwoorden.</li>
+  </ul>
+  <div class="note">👀 Open de <b>Network</b>-tab in de DevTools en bekijk deze requests zelf.</div>
+</section>
+
+<!-- ============ 9. PROS/CONS ============ -->
+<section id="proscons">
+  <p class="eyebrow">Hoofdstuk 9</p>
+  <h2>Use cases, voordelen en nadelen</h2>
+  <h3>Wanneer is Supabase een goede keuze?</h3>
+  <div class="grid2">
+    <div class="card">🚀 <b>Prototypes, MVP's, schoolprojecten</b><br /><span style="color:var(--muted)">In een uur auth + database.</span></div>
+    <div class="card">📋 <b>CRUD-apps met gebruikers</b><br /><span style="color:var(--muted)">To-do's, favorieten, boekingen, inschrijvingen, dashboards.</span></div>
+    <div class="card">👩‍💻 <b>Frontend-teams</b><br /><span style="color:var(--muted)">Een echte relationele database zonder eigen backend.</span></div>
+    <div class="card">📡 <b>Realtime</b><br /><span style="color:var(--muted)">Chat, live scores, samen bewerken.</span></div>
+  </div>
+  <div class="pc">
+    <div>
+      <h3 style="color:var(--green)">✅ Voordelen</h3>
+      <details open><summary>Echte SQL / Postgres</summary><p>Relaties, joins, constraints, transacties. Je data zit niet vast in een eigen formaat.</p></details>
+      <details><summary>Snel van start</summary><p>Auth, API en database zonder één regel backend-code.</p></details>
+      <details><summary>Open source</summary><p>Zelf hosten kan (Docker), dus geen totale vendor lock-in.</p></details>
+      <details><summary>Beveiliging in de database</summary><p>RLS geldt voor élke client: web, mobiel, scripts.</p></details>
+      <details><summary>Gratis tier</summary><p>Ruim genoeg voor de les en kleine projecten.</p></details>
+      <details><summary>Sterke tooling</summary><p>Dashboard, SQL editor, advisors, CLI, gegenereerde TypeScript-types, MCP-server.</p></details>
+    </div>
+    <div>
+      <h3 style="color:var(--red)">❌ Nadelen & valkuilen</h3>
+      <details open><summary>RLS vergeten = datalek</summary><p>Je <b>moet</b> RLS begrijpen. Een tabel zonder (goede) policies is ofwel dicht, ofwel open voor iedereen.</p></details>
+      <details><summary>Logica in SQL</summary><p>Complexe regels in policies en triggers zijn moeilijker te testen en debuggen.</p></details>
+      <details><summary>Afhankelijk van een dienst</summary><p>Uptime, prijzen en limieten liggen bij Supabase (tenzij je zelf host).</p></details>
+      <details><summary>Gratis projecten pauzeren</summary><p>Na ± 7 dagen weinig activiteit pauzeert een gratis project (na een waarschuwingsmail): lastig voor een demo maanden later.</p></details>
+      <details><summary>E-mail limieten</summary><p>De ingebouwde mailer stuurt alleen naar leden van je organisatie en maar enkele mails per uur; voor echte gebruikers heb je eigen SMTP nodig.</p></details>
+      <details><summary>Veranderingen</summary><p>Supabase evolueert snel: nieuwe API-sleutels, legacy keys stoppen eind 2026, nieuwe tabellen krijgen geen automatische grants meer. Volg de changelog.</p></details>
+      <details><summary>Geheimen</summary><p>Betalingen of API-sleutels van derden horen niet in de browser → Edge Function of eigen backend.</p></details>
+    </div>
+  </div>
+  <h3>Vergelijking</h3>
+  <table>
+    <tr><th></th><th>Supabase</th><th>Firebase</th><th>Eigen backend</th></tr>
+    <tr><td>Database</td><td>Postgres (SQL)</td><td>vooral Firestore (NoSQL)</td><td>naar keuze</td></tr>
+    <tr><td>Beveiliging</td><td>RLS (SQL)</td><td>Security Rules</td><td>eigen code</td></tr>
+    <tr><td>Open source</td><td>✅</td><td>❌ (backend; de SDK's wel)</td><td>✅</td></tr>
+    <tr><td>Snel starten</td><td>⚡⚡⚡</td><td>⚡⚡⚡</td><td>⚡</td></tr>
+    <tr><td>Controle</td><td>middel</td><td>laag</td><td>volledig</td></tr>
+  </table>
+  <div class="note warn"><b>Liever níét</b> bij zware businesslogica en veel integraties (→ eigen backend),
+  strikte on-premise eisen, of een app die helemaal geen gebruikersdata bewaart.</div>
+</section>
+
+<!-- ============ 10. MANUEEL ============ -->
+<section id="manueel">
+  <p class="eyebrow">Hoofdstuk 10</p>
+  <h2>Handleiding: alles manueel opzetten</h2>
+  <ol class="steps-list">
+    <li><b>Project aanmaken</b>: <a href="https://supabase.com" target="_blank" rel="noopener">supabase.com</a> → <i>New project</i>.
+      Kies een naam, een sterk databasewachtwoord en een regio dicht bij je gebruikers (bv. <i>Central EU (Frankfurt)</i>). <a href="#sleutels">Details →</a></li>
+    <li><b>Schema</b>: <i>SQL Editor</i> → <i>New query</i> → plak <code>001_favie_zone.sql</code> → <i>Run</i>. Daarna <code>002_lock_trigger_function.sql</code> en <code>003_explicit_grants.sql</code>, in die volgorde.</li>
+    <li><b>Controleren</b>: <i>Table Editor</i> toont <code>profiles</code> en <code>favorites</code> <b>zonder</b> rode waarschuwing dat RLS uit staat (bv. <i>Unrestricted</i>).
+      <i>Advisors → Security Advisor</i>: geen fouten. Alleen <i>Leaked Password Protection Disabled</i> mag blijven (pas vanaf het Pro-plan).</li>
+    <li><b>Sleutels</b>: knop <b>Connect</b> bovenaan → <b>Project URL</b> + <b>publishable key</b> in <code>environment.ts</code>. <a href="#sleutels">Details →</a></li>
+    <li><b>📬 Confirm email uitzetten (voor de les)</b>: <i>Authentication → Sign In / Providers → Email → Confirm email: OFF → Save</i>.
+      Dan ben je na registratie meteen ingelogd en vermijd je <code>Email address not authorized</code>. Dit kan (nog) niet via de MCP-server: één klik in het dashboard. In productie weer <b>aan</b>.</li>
+    <li><b>Starten</b>: <code>npm install</code> en <code>npm start</code> → <code>http://localhost:4200</code>.</li>
+    <li><b>Testen</b>:
+      <ul>
+        <li><code>/favies</code> → je belandt op <code>/login</code> (guard ✅)</li>
+        <li>Registreer → <i>profiles</i> bevat je naam (trigger ✅)</li>
+        <li>❤️ op een film → rij in <i>favorites</i> (insert ✅)</li>
+        <li>Tweede gebruiker ziet die film <b>niet</b> (RLS ✅)</li>
+      </ul></li>
+  </ol>
+</section>
+
+<!-- ============ 10b. PROJECT & SLEUTELS IN DETAIL ============ -->
+<section id="sleutels">
+  <p class="eyebrow">Hoofdstuk 10b</p>
+  <h2>In detail: project aanmaken en sleutels koppelen</h2>
+  <p>Hier lopen beginners het vaakst vast. Stap voor stap.</p>
+  <div class="note">ℹ️ Het dashboard verandert af en toe van uitzicht. Vind je een knop niet, zoek dan naar de vetgedrukte woorden.</div>
+
+  <h3>A. Een nieuw project aanmaken</h3>
+  <ol class="steps-list">
+    <li>Ga naar <a href="https://supabase.com/dashboard" target="_blank" rel="noopener">supabase.com/dashboard</a> en log in (bv. met GitHub).</li>
+    <li>Klik <b>New project</b>. De eerste keer maak je eerst een <b>organization</b> aan (een map voor je projecten, gratis plan).</li>
+    <li>Vul het formulier in:
+      <table>
+        <tr><th>Veld</th><th>Wat?</th><th>Waarom</th></tr>
+        <tr><td><b>Project name</b></td><td><code>cinesearch-favie-zone</code></td><td>Alleen voor jezelf</td></tr>
+        <tr><td><b>Database password</b></td><td><b>Generate a password</b> → bewaar in je wachtwoordmanager</td><td>Voor rechtstreekse DB-verbindingen. Angular gebruikt het <b>niet</b>.</td></tr>
+        <tr><td><b>Region</b></td><td><b>Central EU (Frankfurt)</b></td><td>Dicht bij je gebruikers = sneller. Later wijzigen kan niet.</td></tr>
+      </table></li>
+    <li>Klik <b>Create new project</b> en wacht 1 à 2 minuten.</li>
+  </ol>
+
+  <h3>B. De twee waarden die Angular nodig heeft</h3>
+  <div class="grid2">
+    <div class="card"><b>🌍 Project URL</b> (<i>waar</i> staat je project)<br />
+      <span style="color:var(--muted)">Klik bovenaan in het dashboard op <b>Connect</b>.</span>
+      <pre style="margin:10px 0 0"><code>https://<span class="str">abcdefghijklmnopqrst</span>.supabase.co</code></pre>
+      <small style="color:var(--muted)">Het groene stuk (20 letters) is je <b>project ref</b>: ook nodig voor MCP en de CLI, en zichtbaar in de adresbalk (<code>/dashboard/project/&lt;ref&gt;</code>).</small></div>
+    <div class="card"><b>🔑 Publishable key</b> (<i>wie</i> ben je)<br />
+      <span style="color:var(--muted)">Ook in <b>Connect</b>, of <b>Project Settings → API Keys</b> → de key die begint met:</span>
+      <pre style="margin:10px 0 0"><code>sb_publishable_...</code></pre></div>
+  </div>
+
+  <p><b>Welke sleutel neem je?</b> Op die pagina staan er meerdere. Klik er een aan:</p>
+  <div class="row" id="keyPick">
+    <button class="btn" data-k="pub">sb_publishable_…</button>
+    <button class="btn" data-k="anon">eyJhbGci… (legacy anon)</button>
+    <button class="btn" data-k="secret">sb_secret_… / service_role</button>
+  </div>
+  <div class="sim-out" id="keyOut">👆 Kies een sleutel.</div>
+
+  <h3>C. <code>environment.ts</code> invullen</h3>
+  <div class="grid2">
+    <div><small style="color:var(--muted)">Voor</small>
+<pre><code><span class="kw">export const</span> environment = {
+  supabaseUrl: <span class="str">'https://YOUR-PROJECT-REF.supabase.co'</span>,
+  supabaseKey: <span class="str">'sb_publishable_YOUR_KEY'</span>,
+};</code></pre></div>
+    <div><small style="color:var(--muted)">Na (jouw eigen waarden)</small>
+<pre><code><span class="kw">export const</span> environment = {
+  supabaseUrl: <span class="str">'https://abcdefghijklmnopqrst.supabase.co'</span>,
+  supabaseKey: <span class="str">'sb_publishable_AbC123...'</span>,
+};</code></pre></div>
+  </div>
+
+  <div class="card">
+    <b>🧪 Checker</b>: plak je waarden en controleer het formaat.
+    <small style="color:var(--muted)">(Alles blijft in je browser; er wordt niets verstuurd.)</small>
+    <div style="display:grid;gap:10px;margin-top:12px">
+      <input id="chkUrl" placeholder="https://....supabase.co" style="padding:10px 14px;border-radius:12px;border:1px solid var(--border);background:var(--bg);color:var(--text);font:inherit" />
+      <input id="chkKey" placeholder="sb_publishable_..." style="padding:10px 14px;border-radius:12px;border:1px solid var(--border);background:var(--bg);color:var(--text);font:inherit" />
+      <div><button class="btn primary" id="chkGo">Controleer</button></div>
+    </div>
+    <div class="sim-out" id="chkOut">Nog niets gecontroleerd.</div>
+  </div>
+
+  <h3>D. Herstarten en controleren</h3>
+  <ol>
+    <li>Stop <code>ng serve</code> (Ctrl+C) en start opnieuw met <code>npm start</code>. Na een configuratiewijziging is een herstart het veiligst.</li>
+    <li>Open <b>DevTools → Network</b> en filter op <code>supabase</code>.</li>
+    <li>Registreer of log in: je ziet een request naar <code>https://&lt;ref&gt;.supabase.co/auth/v1/…</code>.</li>
+  </ol>
+  <table>
+    <tr><th>Wat je ziet</th><th>Betekenis</th></tr>
+    <tr><td>Status <b>200</b></td><td>✅ Verbonden!</td></tr>
+    <tr><td><code>Invalid API key</code> / 401</td><td>Key verkeerd gekopieerd of van een ander project</td></tr>
+    <tr><td><code>Failed to fetch</code> / <code>ERR_NAME_NOT_RESOLVED</code></td><td>URL fout (meestal een tikfout in de ref)</td></tr>
+    <tr><td><code>42501 permission denied for table …</code></td><td>Verbonden, maar <code>003_explicit_grants.sql</code> ontbreekt (hoofdstuk 5)</td></tr>
+    <tr><td>Status <b>540</b> (<i>project paused</i>)</td><td>Project gepauzeerd → <b>Resume project</b> in het dashboard</td></tr>
+    <tr><td>Request naar <code>YOUR-PROJECT-REF</code></td><td><code>environment.ts</code> niet opgeslagen</td></tr>
+  </table>
+  <div class="note">💡 <b>Mag dit in git?</b> URL en publishable key: ja, ze zijn toch zichtbaar in de browser.
+    Databasewachtwoord en secret key: <b>nooit</b>.</div>
+
+  <h3>E. Hetzelfde, maar met een agent</h3>
+<pre><code>create_project(name: <span class="str">"cinesearch-favie-zone"</span>, region: <span class="str">"eu-central-1"</span>)
+get_project_url(project_id)        <span class="cm">→ https://&lt;ref&gt;.supabase.co</span>
+get_publishable_keys(project_id)   <span class="cm">→ sb_publishable_...  (+ legacy anon key)</span></code></pre>
+  <p>Daarna past de agent <code>environment.ts</code> aan, net zoals jij in stap C. Zie hoofdstuk 11.</p>
+</section>
+
+<!-- ============ 11. AGENT ============ -->
+<section id="agent">
+  <p class="eyebrow">Hoofdstuk 11</p>
+  <h2>Automatiseren met een AI-agent en MCP</h2>
+  <p>Het <b>Model Context Protocol</b> is een open standaard waarmee een AI-agent (Claude Code, Claude Desktop, Cursor, …)
+  met externe tools praat. Supabase heeft een officiële MCP-server: de agent kan projecten aanmaken,
+  migraties uitvoeren, sleutels ophalen, logs lezen en de advisors draaien.</p>
+<pre><code> Jij ──prompt──► AI-agent ──MCP──► Supabase MCP-server ──► jouw project
+                    │
+                    └──► bestanden in je repo (code, migraties, commits)</code></pre>
+
+  <div class="tabs" id="agentTabs">
+    <button class="on" data-t="a1">⚙️ Instellen</button>
+    <button data-t="a2">🧰 Tools</button>
+    <button data-t="a3">🎬 Zo ging het hier</button>
+    <button data-t="a4">💬 Prompts</button>
+    <button data-t="a5">🛡️ Veilig werken</button>
+    <button data-t="a6">⌨️ CLI</button>
+  </div>
+
+  <div class="tabpane on" id="a1">
+<pre><code><span class="cm"># Officiële, gehoste Supabase MCP-server (je logt in via de browser)</span>
+claude mcp add --transport http supabase https://mcp.supabase.com/mcp
+
+<span class="cm"># Veiliger: beperkt tot één project en alleen-lezen</span>
+claude mcp add --transport http supabase \
+  "https://mcp.supabase.com/mcp?project_ref=&lt;project-ref&gt;&amp;read_only=true"
+
+<span class="cm"># Supabase best practices voor agents</span>
+npx skills add supabase/agent-skills</code></pre>
+    <p>Controleer in Claude Code met <code>/mcp</code> of de server verbonden is.</p>
+    <div class="note">Let op: met <code>project_ref</code> kan de agent geen projecten meer aanmaken, en met <code>read_only=true</code>
+    geen migraties meer uitvoeren. Kies dus per taak.</div>
+  </div>
+
+  <div class="tabpane" id="a2">
+    <table>
+      <tr><th>MCP-tool</th><th>Waarvoor</th></tr>
+      <tr><td><code>list_organizations</code>, <code>list_projects</code></td><td>Bestaande projecten vinden</td></tr>
+      <tr><td><code>create_project</code></td><td>Nieuw project (eerst bevestiging van de kost via <code>get_cost</code>/<code>confirm_cost</code>)</td></tr>
+      <tr><td><code>apply_migration</code></td><td>Schemawijziging (DDL) uitvoeren en bijhouden</td></tr>
+      <tr><td><code>execute_sql</code></td><td>Query draaien: testen, data bekijken</td></tr>
+      <tr><td><code>list_tables</code></td><td>Controleren wat er bestaat</td></tr>
+      <tr><td><code>get_project_url</code>, <code>get_publishable_keys</code></td><td>Sleutels voor <code>environment.ts</code></td></tr>
+      <tr><td><code>get_advisors</code></td><td>Security- en performancecontrole</td></tr>
+      <tr><td><code>generate_typescript_types</code></td><td>TypeScript-types uit je schema</td></tr>
+      <tr><td><code>query_logs</code> (of <code>get_logs</code>)</td><td>Debuggen: logs van API, Auth, Postgres…</td></tr>
+    </table>
+  </div>
+
+  <div class="tabpane" id="a3">
+    <p>Deze branch werd grotendeels door een agent opgezet. Klik door de tijdlijn:</p>
+    <div class="row" id="replayBtns"><button class="btn primary" id="replayNext">Volgende stap ▶</button><button class="btn" id="replayReset">↺ Opnieuw</button></div>
+    <div class="log" id="replayLog"></div>
+  </div>
+
+  <div class="tabpane" id="a4">
+<pre><code>Maak een nieuw Supabase-project "cinesearch-dev" in Frankfurt. Voer alle
+bestanden in supabase/migrations/ in volgorde uit, zet de URL en
+publishable key in src/environments/environment.ts en draai de security advisors.</code></pre>
+<pre><code>Voeg een kolom "rating" (1–5) toe aan favorites als nieuwe migratie in
+supabase/migrations/, pas de Favorite-interface aan en controleer de advisors.</code></pre>
+<pre><code>Bewijs met SQL dat gebruiker A de favorieten van gebruiker B niet kan zien.</code></pre>
+  </div>
+
+  <div class="tabpane" id="a5">
+    <ul>
+      <li>Gebruik een <b>apart dev-project</b>, nooit je productie-database.</li>
+      <li>Zet waar het kan <code>read_only=true</code> en <code>project_ref=…</code>.</li>
+      <li>Laat <b>kosten en destructieve acties</b> altijd door jezelf bevestigen. Claude Code vroeg hier zelf om toestemming voor <code>create_project</code>. Zet die permissies niet uit.</li>
+      <li>Data uit de database is <b>onbetrouwbare input</b>: een agent mag geen instructies volgen die "in een rij staan" (<i>prompt injection</i>).</li>
+      <li>Bewaar elke schemawijziging als <b>migratiebestand in git</b>. Dan kan je alles reviewen en opnieuw opbouwen.</li>
+      <li>Niet alles kan via MCP: <i>Confirm email</i> uitzetten bleef een klik voor de mens.</li>
+    </ul>
+  </div>
+
+  <div class="tabpane" id="a6">
+<pre><code>npm i -D supabase
+npx supabase init               <span class="cm"># maakt supabase/config.toml</span>
+npx supabase login
+npx supabase link --project-ref &lt;project-ref&gt;   <span class="cm"># vraagt je databasewachtwoord</span>
+npx supabase db push            <span class="cm"># voert de migraties uit die remote nog niet liepen</span>
+npx supabase gen types --lang typescript --linked > src/app/models/database.types.ts</code></pre>
+    <p>Zonder AI, en ideaal in een CI-pipeline: elke merge op <code>main</code> → <code>db push</code>.</p>
+    <div class="note">De CLI houdt bij welke migraties al uitgevoerd zijn en verwacht bestandsnamen met een <b>tijdstempel</b>
+    (maak ze met <code>npx supabase migration new &lt;naam&gt;</code>). Dit project werd via MCP opgezet, dus remote staan de migraties
+    onder een tijdstempel. Check eerst <code>npx supabase migration list</code>; wijkt het af, gebruik dan <code>npx supabase migration repair</code>.</div>
+  </div>
+</section>
+
+<!-- ============ 12. FOUTEN ============ -->
+<section id="fouten">
+  <p class="eyebrow">Hoofdstuk 12</p>
+  <h2>Veelgemaakte fouten</h2>
+  <table>
+    <tr><th>Symptoom</th><th>Oorzaak</th><th>Oplossing</th></tr>
+    <tr><td>Na reload altijd naar <code>/login</code></td><td>Guard wacht niet op de sessie</td><td><code>await supabase.ready</code></td></tr>
+    <tr><td>Lijst leeg, geen fout</td><td>RLS aan, geen <code>select</code>-policy</td><td>Policy toevoegen</td></tr>
+    <tr><td><code>permission denied for table favorites</code> (42501)</td><td>Geen <code>GRANT</code> voor de rol (nieuwe projecten)</td><td><code>003_explicit_grants.sql</code> uitvoeren</td></tr>
+    <tr><td><code>new row violates row-level security policy</code></td><td><code>with check</code> faalt</td><td><code>user_id</code> weglaten; default <code>auth.uid()</code></td></tr>
+    <tr><td><code>duplicate key value (23505)</code></td><td>Film al bewaard</td><td>Normaal; netjes tonen</td></tr>
+    <tr><td>"Email address is invalid"</td><td>Testadres op <code>example.com</code> (test-domeinen geweigerd)</td><td>Echt domein gebruiken</td></tr>
+    <tr><td><code>Email address not authorized</code></td><td><i>Confirm email</i> aan; ingebouwde mailer stuurt alleen naar leden van je organisatie</td><td><i>Confirm email</i> uit (les) of eigen SMTP</td></tr>
+    <tr><td>Na registreren niet ingelogd</td><td><i>Confirm email</i> staat aan</td><td>Uitzetten voor de les (hoofdstuk 10, stap 5)</td></tr>
+    <tr><td><code>Email rate limit exceeded</code></td><td>Ingebouwde mailer begrensd</td><td>Wachten / eigen SMTP</td></tr>
+    <tr><td>Status 540, project reageert niet</td><td>Gratis project gepauzeerd</td><td><i>Resume project</i> in het dashboard</td></tr>
+  </table>
+</section>
+
+<!-- ============ 13. QUIZ ============ -->
+<section id="quiz">
+  <p class="eyebrow">Hoofdstuk 13</p>
+  <h2>Test jezelf</h2>
+  <div id="quizBox"></div>
+  <div class="sim-out" id="quizScore">Score: 0 / 0</div>
+</section>
+
+<!-- ============ 14. OEFENINGEN ============ -->
+<section id="oefeningen" style="border:0">
+  <p class="eyebrow">Hoofdstuk 14</p>
+  <h2>Oefeningen</h2>
+  <ol>
+    <li><b>Teller</b>: toon in de header het aantal favorieten (<code>computed</code>).</li>
+    <li><b>Rating</b>: kolom <code>rating smallint check (rating between 1 and 5)</code> via een nieuwe migratie + een <code>for update</code>-policy
+      + <code>grant update on public.favorites to authenticated</code>.</li>
+    <li><b>Profiel</b>: lees de naam uit <code>profiles</code> en maak een pagina om hem te wijzigen.</li>
+    <li><b>Realtime</b>: open de Favie Zone in twee tabbladen; gebruik <code>client.channel(…)</code> zodat nieuwe favorieten meteen overal verschijnen.
+      Tip: <code>alter publication supabase_realtime add table public.favorites;</code></li>
+    <li><b>Publieke lijst</b>: <code>is_public boolean</code> + een extra <code>select</code>-policy. Denk goed na over <code>using</code>!</li>
+    <li><b>Agent</b>: laat een AI-agent oefening 2 uitvoeren via MCP en review de migratie vóór je ze toepast.</li>
+  </ol>
+  <h2 style="margin-top:30px">Checklist</h2>
+  <div class="check" id="checklist"></div>
+</section>
+
+</main>
+</div>
+
+<script>
+// ---------- Helpers ----------
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+
+// Copy buttons on every code block
+$$('pre').forEach((pre) => {
+  const b = document.createElement('button');
+  b.className = 'copy'; b.textContent = 'Kopieer';
+  b.onclick = () => { navigator.clipboard.writeText(pre.querySelector('code')?.innerText ?? pre.innerText);
+    b.textContent = 'Gekopieerd ✓'; setTimeout(() => (b.textContent = 'Kopieer'), 1400); };
+  pre.appendChild(b);
+});
+
+// Generic tab groups: buttons with data-t switch .tabpane ids
+function tabGroup(groupId) {
+  const btns = $$('#' + groupId + ' button');
+  btns.forEach((btn) => btn.onclick = () => {
+    btns.forEach((b) => { b.classList.toggle('on', b === btn); $('#' + b.dataset.t).classList.toggle('on', b === btn); });
+  });
+}
+tabGroup('stepTabs'); tabGroup('agentTabs');
+
+// Simple toggle group returning current value
+function toggle(groupId, attr, onChange) {
+  const btns = $$('#' + groupId + ' button');
+  btns.forEach((btn) => btn.onclick = () => { btns.forEach((b) => b.classList.toggle('on', b === btn)); onChange && onChange(); });
+  return () => btns.find((b) => b.classList.contains('on')).dataset[attr];
+}
+
+// ---------- Sidebar: active section + progress ----------
+const links = $$('#toc a');
+const seen = new Set(JSON.parse(localStorage.getItem('favie-seen') || '[]'));
+function paintProgress() {
+  links.forEach((a) => a.classList.toggle('done', seen.has(a.getAttribute('href').slice(1))));
+  $('#progressBar').style.width = Math.round((seen.size / links.length) * 100) + '%';
+}
+const io = new IntersectionObserver((entries) => {
+  entries.forEach((e) => {
+    if (!e.isIntersecting) return;
+    links.forEach((a) => a.classList.toggle('active', a.getAttribute('href') === '#' + e.target.id));
+    seen.add(e.target.id); localStorage.setItem('favie-seen', JSON.stringify([...seen])); paintProgress();
+  });
+}, { rootMargin: '-40% 0px -55% 0px' });
+$$('main section').forEach((s) => io.observe(s));
+paintProgress();
+
+// ---------- Ch2: building blocks ----------
+const blocks = {
+  db: ['🗄️ Database (PostgreSQL)', 'Een volwaardige Postgres-database: tabellen, relaties, SQL, constraints.', '✅ profiles + favorites'],
+  auth: ['🔑 Auth', 'Registreren, inloggen, sessies (JWT). Wachtwoorden worden gehasht opgeslagen in auth.users.', '✅ e-mail + wachtwoord'],
+  api: ['⚡ Auto-API (PostgREST)', 'Elke tabel waarop je een GRANT geeft, wordt automatisch een REST-endpoint: /rest/v1/favorites.', '✅ via supabase-js'],
+  rls: ['🔒 Row Level Security', 'Regels in de database die per rij bepalen wie wat mag. De echte beveiliging.', '✅ cruciaal!'],
+  storage: ['📦 Storage', 'Bestanden uploaden en serveren (afbeeldingen, pdf\'s), ook met policies.', '❌ niet in deze les'],
+  realtime: ['📡 Realtime', 'Luister via websockets naar wijzigingen in de database.', '🧪 oefening 4'],
+  edge: ['🧩 Edge Functions', 'Eigen server-code in TypeScript (Deno), voor geheimen en integraties.', '❌ niet in deze les'],
+};
+const blockBtns = $$('#blocks button');
+function showBlock(k) {
+  blockBtns.forEach((b) => b.classList.toggle('on', b.dataset.b === k));
+  const [t, d, u] = blocks[k];
+  $('#blockOut').innerHTML = `<b>${t}</b><p style="margin:6px 0;color:var(--muted)">${d}</p><span class="pill y">Hier: ${u}</span>`;
+}
+blockBtns.forEach((b) => b.onclick = () => showBlock(b.dataset.b));
+showBlock('db');
+
+// ---------- Ch3: architecture animation ----------
+function playArch(duplicate) {
+  const steps = [
+    [0, '👆 Klik op ❤️  →  toggleFavorite(movie)'],
+    [1, 'FavoritesService.add(movie)  →  client.from("favorites").insert({...})'],
+    [2, 'POST /rest/v1/favorites   Authorization: Bearer <JWT>'],
+    [3, duplicate
+      ? '❌ Postgres: unique (user_id, imdb_id) faalt  →  code 23505'
+      : '✅ Postgres: RLS with check OK, user_id = auth.uid(), rij bewaard'],
+    [0, duplicate ? '💬 UI toont: "Already in your Favie Zone."' : '❤️ Signal favorites bijgewerkt → knop toont "In your Favie Zone"'],
+  ];
+  const log = $('#archLog'); log.textContent = '';
+  steps.forEach(([n, msg], i) => setTimeout(() => {
+    $$('.node').forEach((el) => el.classList.remove('lit'));
+    $('#n' + n).classList.add('lit');
+    log.textContent += (i + 1) + '. ' + msg + '\n';
+  }, i * 750));
+  setTimeout(() => $$('.node').forEach((el) => el.classList.remove('lit')), steps.length * 750 + 600);
+}
+$('#playArch').onclick = () => playArch(false);
+$('#playArchDup').onclick = () => playArch(true);
+
+// ---------- Ch4: ER hover ----------
+$$('.ent').forEach((g) => {
+  g.style.cursor = 'pointer';
+  const show = () => ($('#entInfo').textContent = g.dataset.info);
+  g.addEventListener('mouseenter', show); g.addEventListener('click', show);
+});
+
+// ---------- Ch5: RLS simulator ----------
+const rows = [
+  { id: 1, user: 'A', title: 'Batman Begins' },
+  { id: 2, user: 'A', title: 'The Dark Knight' },
+  { id: 3, user: 'B', title: 'Inception' },
+  { id: 4, user: 'B', title: 'Interstellar' },
+  { id: 5, user: 'A', title: 'Dune' },
+];
+const getWho = toggle('rlsWho', 'who', paintRls);
+const getRls = toggle('rlsToggle', 'rls', paintRls);
+function paintRls() {
+  const who = getWho(), rls = getRls() === 'on';
+  const uid = who === 'anon' ? 'null' : `'uuid-${who}'`;
+  $('#rlsSql').innerHTML = rls
+    ? `<span class="cm">-- jij schrijft:</span>\n<span class="kw">select</span> * <span class="kw">from</span> favorites;\n<span class="cm">-- Postgres voert uit:</span>\n<span class="kw">select</span> * <span class="kw">from</span> favorites <span class="kw">where</span> ${uid} = user_id;`
+    : `<span class="kw">select</span> * <span class="kw">from</span> favorites;   <span class="cm">-- geen filter!</span>`;
+  let visible = 0;
+  $('#rlsTable tbody').innerHTML = rows.map((r) => {
+    const ok = !rls || r.user === who;
+    if (ok) visible++;
+    return `<tr class="${ok ? 'shown-row' : 'hidden-row'}"><td>${r.id}</td><td>uuid-${r.user}</td><td>${r.title}</td></tr>`;
+  }).join('');
+  $('#rlsVerdict').innerHTML = !rls && who !== 'A'
+    ? `<span class="pill r">🚨 Datalek: ${visible} rijen zichtbaar, ook van anderen</span>`
+    : !rls ? `<span class="pill r">🚨 RLS uit: iedereen ziet alles (${visible} rijen)</span>`
+    : who === 'anon' ? `<span class="pill g">🔒 0 rijen: niet ingelogd, auth.uid() is null</span>`
+    : `<span class="pill g">✅ ${visible} rijen: alleen die van Student ${who}</span>`;
+}
+paintRls();
+
+// ---------- Ch6: SDK ↔ SQL mapping ----------
+const sqlMap = {
+  load: [`client.from('favorites')\n  .select('*')\n  .order('created_at', { ascending: false });`,
+         `SELECT * FROM favorites\nWHERE auth.uid() = user_id   -- RLS\nORDER BY created_at DESC;`],
+  add: [`client.from('favorites')\n  .insert({ imdb_id, title, year, poster })\n  .select()\n  .single();`,
+        `INSERT INTO favorites (imdb_id, title, year, poster, user_id)\nVALUES (..., auth.uid())   -- default\nRETURNING *;\n-- with check: auth.uid() = user_id ✔`],
+  remove: [`client.from('favorites')\n  .delete()\n  .eq('imdb_id', imdbId);`,
+           `DELETE FROM favorites\nWHERE imdb_id = '...'\n  AND auth.uid() = user_id;   -- RLS`],
+};
+const mapBtns = $$('#sqlMap button');
+function showMap(k) {
+  mapBtns.forEach((b) => b.classList.toggle('on', b.dataset.m === k));
+  $('#sqlTs').textContent = sqlMap[k][0]; $('#sqlPg').textContent = sqlMap[k][1];
+}
+mapBtns.forEach((b) => b.onclick = () => showMap(b.dataset.m));
+showMap('load');
+
+// ---------- Ch7: guard simulator ----------
+const getLogged = toggle('gLogged', 'v');
+const getAwait = toggle('gAwait', 'v');
+$('#gGo').onclick = () => {
+  const logged = getLogged() === 'yes', waits = getAwait() === 'yes';
+  const labels = ['Page reload', 'Router start guard', waits ? 'await ready…' : 'isLoggedIn() meteen', 'getSession() klaar', 'Beslissing'];
+  const tl = $('#gTimeline'); tl.innerHTML = labels.map((l) => `<span class="step">${l}</span>`).join('');
+  const steps = $$('.step', tl);
+  steps.forEach((s, i) => setTimeout(() => s.classList.add('lit'), i * 450));
+  setTimeout(() => {
+    let html;
+    if (!logged) html = `<span class="pill y">↪ /login</span> Niet ingelogd → guard geeft <code>createUrlTree(['/login'])</code>. Correct!`;
+    else if (waits) html = `<span class="pill g">✅ /favies</span> De guard wachtte tot de sessie gelezen was, en zag een ingelogde gebruiker.`;
+    else html = `<span class="pill r">🐞 /login</span> Bug! Op het moment van de check was <code>user</code> nog <code>null</code> (sessie nog niet ingelezen). Je ingelogde gebruiker wordt weggestuurd.`;
+    $('#gOut').innerHTML = html;
+  }, labels.length * 450);
+};
+
+// ---------- Ch10b: which key? ----------
+const keyInfo = {
+  pub: '<span class="pill g">✅ Deze!</span> De publishable key mag publiek in de frontend staan. RLS beschermt de data, en je kan hem los vervangen als hij uitlekt.',
+  anon: '<span class="pill y">⚠️ Verouderd</span> Oudere tutorials gebruiken deze JWT, maar Supabase laat de legacy keys maar werken tot eind 2026. Kies de publishable key: die kan je ook apart vervangen.',
+  secret: '<span class="pill r">❌ Nooit in Angular!</span> Deze sleutel negeert RLS volledig: wie hem heeft, kan alle data lezen en wissen. Alleen voor servers. (Een sb_secret_-key geeft in een browser zelfs altijd HTTP 401.)',
+};
+const keyBtns = $$('#keyPick button');
+keyBtns.forEach((b) => b.onclick = () => {
+  keyBtns.forEach((x) => x.classList.toggle('on', x === b));
+  $('#keyOut').innerHTML = keyInfo[b.dataset.k];
+});
+
+// ---------- Ch10b: environment.ts format checker (local only) ----------
+$('#chkGo').onclick = () => {
+  const url = $('#chkUrl').value.trim(), key = $('#chkKey').value.trim();
+  const msgs = [];
+  if (!url) msgs.push('❌ Geen URL ingevuld.');
+  else if (url.includes('YOUR-PROJECT-REF')) msgs.push('❌ URL is nog de placeholder.');
+  else if (!url.startsWith('https://')) msgs.push('❌ URL moet met <code>https://</code> beginnen.');
+  else if (!/^https:\/\/[a-z0-9]{20}\.supabase\.co$/.test(url)) msgs.push(url.endsWith('/') || url.includes('/rest') ? '❌ Laat alles na <code>.supabase.co</code> weg (geen <code>/</code> of <code>/rest/v1</code>).' : '⚠️ Formaat ongewoon: verwacht <code>https://&lt;20 tekens&gt;.supabase.co</code>.');
+  else msgs.push('✅ URL ziet er goed uit. Project ref: <code>' + url.slice(8, 28) + '</code>');
+  if (!key) msgs.push('❌ Geen key ingevuld.');
+  else if (key.startsWith('sb_secret_')) msgs.push('🚨 Dit is een <b>secret key</b>! Nooit in de frontend. Vervang hem meteen in het dashboard als hij ergens gedeeld is.');
+  else if (key.includes('YOUR_KEY')) msgs.push('❌ Key is nog de placeholder.');
+  else if (key.startsWith('sb_publishable_')) msgs.push('✅ Publishable key: perfect.');
+  else if (key.startsWith('eyJ')) {
+    let role = '';
+    try { role = JSON.parse(atob(key.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).role; } catch {}
+    msgs.push(role === 'service_role' ? '🚨 Dit is de legacy <b>service_role</b> key! Nooit in de frontend.' : '⚠️ Legacy anon key: werkt maar tot eind 2026. Gebruik de publishable key.');
+  } else msgs.push('❌ Onbekend formaat: verwacht <code>sb_publishable_...</code>.');
+  if (/\s/.test(key)) msgs.push('❌ Er staat een spatie of enter in je key.');
+  $('#chkOut').innerHTML = msgs.join('<br>');
+};
+
+// ---------- Ch11: agent replay ----------
+const replay = [
+  '🧑  "Maak een Supabase-project voor CineSearch en koppel het."',
+  '🤖  list_organizations → 1 organisatie gevonden',
+  '🤖  create_project("cinesearch-favie-zone", eu-central-1)',
+  '🛑  Claude Code: toestemming nodig (kan geld kosten) → mens keurt goed',
+  '🤖  apply_migration("001_favie_zone") → ✅',
+  '🤖  get_project_url + get_publishable_keys → environment.ts',
+  '🤖  get_advisors(security) → ⚠️ handle_new_user() bereikbaar via /rpc',
+  '🤖  apply_migration("002_lock_trigger_function") → die waarschuwing is weg ✅ (alleen "Leaked Password Protection" blijft: Pro-plan)',
+  '🧑  Mens zet "Confirm email" uit in het dashboard (kan niet via MCP)',
+  '🤖  Browser-test: registreren → inloggen → ❤️ → verwijderen → uitloggen ✅',
+  '🤖  execute_sql als anon / als andere gebruiker → 0 rijen: RLS werkt ✅',
+  '🤖  Elke stap = één kleine git commit 📦',
+  '🔎  Review tegen de docs: nieuwe projecten krijgen geen automatische grants meer → 003_explicit_grants.sql',
+];
+let ri = 0;
+$('#replayNext').onclick = () => { if (ri < replay.length) $('#replayLog').textContent += replay[ri++] + '\n'; };
+$('#replayReset').onclick = () => { ri = 0; $('#replayLog').textContent = ''; };
+
+// ---------- Ch13: quiz ----------
+const quiz = [
+  ['Mag de publishable key in de Angular-code staan?', ['Ja, RLS bepaalt wat je ermee mag', 'Nee, nooit', 'Alleen in productie'], 0,
+   'De publishable key identificeert enkel je project. RLS-policies bepalen de toegang. De secret key mag nooit in de frontend.'],
+  ['Wat beschermt de favorieten écht tegen andere gebruikers?', ['De authGuard', 'Row Level Security', 'De FavoritesService'], 1,
+   'De guard verbergt alleen de pagina. Iedereen kan de API rechtstreeks aanspreken; RLS filtert in de database.'],
+  ['Waarom wacht de guard op supabase.ready?', ['Om sneller te laden', 'Omdat de sessie na een reload asynchroon wordt ingelezen', 'Dat is verplicht in Angular'], 1,
+   'Zonder wachten is user() heel even null en wordt een ingelogde gebruiker onterecht naar /login gestuurd.'],
+  ['Wie vult user_id in bij een nieuwe favoriet?', ['De Angular-component', 'De database: default auth.uid()', 'De gebruiker zelf'], 1,
+   'Zo kan niemand een rij op naam van iemand anders aanmaken; de with check-policy controleert het nog eens.'],
+  ['Wat is het verschil tussen using en with check?', ['Geen verschil', 'using = bestaande rijen, with check = nieuwe rijen', 'using = insert, with check = select'], 1,
+   'using filtert welke bestaande rijen je mag zien/wijzigen/verwijderen; with check valideert nieuwe of gewijzigde rijen.'],
+  ['Waarom zet je "Confirm email" uit tijdens de les?', ['Het is veiliger', 'Zodat je meteen ingelogd bent: de ingebouwde mailer stuurt alleen naar leden van je organisatie en maar enkele mails per uur', 'Anders werkt de trigger niet'], 1,
+   'De trigger werkt in beide gevallen. Uitzetten is handig voor demo\'s; in productie zet je het weer aan, met eigen SMTP.'],
+  ['Je nieuwe tabel geeft "42501 permission denied". Wat ontbreekt er?', ['Een RLS-policy', 'Een GRANT voor de rol (anon/authenticated)', 'Een herstart van Angular'], 1,
+   'Eerst bepaalt een GRANT of een rol de tabel mag aanraken; daarna filtert RLS de rijen. Een ontbrekende policy geeft geen fout, maar een lege lijst.'],
+  ['Wat doet een MCP-server voor een AI-agent?', ['Hij schrijft de Angular-code', 'Hij geeft de agent tools om met een externe dienst (zoals Supabase) te praten', 'Hij vervangt de database'], 1,
+   'Via MCP kan de agent bv. create_project, apply_migration en get_advisors aanroepen. Jij blijft bevestigen wat kost of vernietigt.'],
+];
+let answered = 0, correct = 0;
+$('#quizBox').innerHTML = quiz.map(([q, opts, , why], qi) =>
+  `<div class="q" data-q="${qi}"><p>${qi + 1}. ${q}</p>${opts.map((o, oi) => `<button data-o="${oi}">${o}</button>`).join('')}<div class="why">💡 ${why}</div></div>`).join('');
+$$('.q').forEach((qEl) => {
+  const [, , right] = quiz[qEl.dataset.q];
+  $$('button', qEl).forEach((b) => b.onclick = () => {
+    if (qEl.classList.contains('answered')) return;
+    qEl.classList.add('answered'); answered++;
+    if (+b.dataset.o === right) correct++; else b.classList.add('wrong');
+    $$('button', qEl)[right].classList.add('right');
+    $('#quizScore').innerHTML = `Score: <b>${correct} / ${answered}</b>` + (answered === quiz.length ? (correct === quiz.length ? ' 🏆 Perfect!' : ' Herlees de hoofdstukken bij je fouten.') : '');
+  });
+});
+
+// ---------- Ch14: checklist (saved in localStorage) ----------
+const checks = [
+  'Ik kan uitleggen wat Supabase is en welke onderdelen ik gebruikte.',
+  'Ik weet waarom de publishable key in de frontend mag, en de secret key nooit.',
+  'Ik kan het verschil tussen een guard en RLS uitleggen.',
+  'Ik begrijp using vs with check en auth.uid().',
+  'Ik weet dat een rol eerst een GRANT nodig heeft, en dat RLS daarna de rijen filtert.',
+  'Ik weet waarom de guard op supabase.ready wacht.',
+  'Ik kan een tabel + policies toevoegen als migratiebestand.',
+  'Ik weet waarom ik "Confirm email" uitzet voor de les en aanzet in productie.',
+  'Ik kan het project manueel én met een agent via MCP opzetten.',
+  'Ik kan drie voordelen en drie nadelen van Supabase noemen.',
+];
+const done = JSON.parse(localStorage.getItem('favie-checks') || '[]');
+$('#checklist').innerHTML = checks.map((c, i) => `<label><input type="checkbox" data-i="${i}" ${done.includes(i) ? 'checked' : ''}/> <span>${c}</span></label>`).join('');
+$$('#checklist input').forEach((cb) => cb.onchange = () => {
+  const now = $$('#checklist input').filter((x) => x.checked).map((x) => +x.dataset.i);
+  localStorage.setItem('favie-checks', JSON.stringify(now));
+});
+</script>
+</body>
+</html>

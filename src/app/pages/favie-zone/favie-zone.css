@@ -1,0 +1,112 @@
+.intro {
+  padding: 40px 0 26px;
+}
+
+.eyebrow {
+  margin: 0 0 12px;
+  font-size: 0.72rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+h1 {
+  margin: 0;
+  font-size: clamp(1.8rem, 4vw, 2.6rem);
+  letter-spacing: -0.03em;
+}
+
+.lead,
+.hint {
+  color: var(--muted);
+}
+
+.error {
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(255, 138, 92, 0.12);
+  color: #ffb199;
+}
+
+.empty {
+  padding: 60px 0;
+  text-align: center;
+}
+
+.emoji {
+  font-size: 2.4rem;
+  margin: 0;
+}
+
+.button {
+  display: inline-block;
+  margin-top: 10px;
+  padding: 10px 18px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #0b0d12;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 22px;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  overflow: hidden;
+}
+
+.card img,
+.poster-fallback {
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  object-fit: cover;
+}
+
+.poster-fallback {
+  display: grid;
+  place-items: center;
+  font-size: 2rem;
+  background: #1b202b;
+}
+
+.info {
+  padding: 12px 14px 4px;
+  flex: 1;
+}
+
+.info h3 {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.info p {
+  margin: 4px 0 0;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.remove {
+  margin: 10px 14px 14px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.remove:hover {
+  color: #ffb199;
+  border-color: rgba(255, 138, 92, 0.5);
+}

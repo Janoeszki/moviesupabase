@@ -1,25 +1,28 @@
 <header class="site-header">
-  <a class="brand" href="/">
+  <a class="brand" routerLink="/">
     <span class="brand-mark">▶</span>
     <span class="brand-name">Cine<span class="brand-accent">Search</span></span>
   </a>
 
-  <span class="brand-tag">Movie database</span>
+  <nav class="nav">
+    <a routerLink="/" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">
+      Search
+    </a>
+    <a routerLink="/favies" routerLinkActive="active">❤️ Favie Zone</a>
+
+    <!-- The header changes as soon as the "user" signal changes. -->
+    @if (supabase.isLoggedIn()) {
+      <span class="user">Hi, {{ supabase.userName() }}</span>
+      <button type="button" class="nav-button" (click)="logout()">Log out</button>
+    } @else {
+      <a routerLink="/login" class="nav-button">Log in</a>
+    }
+  </nav>
 </header>
 
 <main class="page">
-  <section class="hero">
-    <p class="eyebrow">Powered by the Open Movie Database</p>
-    <h1>
-      Find your next<br />
-      <span class="gradient-text">favourite film.</span>
-    </h1>
-    <p class="lead">
-      Search thousands of movies and series. Posters, ratings and plots — all in one place.
-    </p>
-  </section>
-
-  <app-movie-search />
+  <!-- The router puts the current page here. -->
+  <router-outlet />
 </main>
 
 <footer class="site-footer">
